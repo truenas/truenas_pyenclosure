@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import Enum, StrEnum, auto
 from types import MappingProxyType
 
-__all__ = ("Controller", "Order", "PciSlotBays", "SesBays", "Shelf", "Side", "in_order")
+__all__ = ("Controller", "Jbod", "Order", "PciSlotBays", "SesBays", "Side", "in_order")
 
 
 class Side(StrEnum):
@@ -83,7 +83,8 @@ class Controller:
     """A TrueNAS system. The product name in DMI says which one it is.
 
     `models` has each model that has these bays. The first group in `bays` has bay 1, and its SES device gives the
-    enclosure its identifier, its name and its sensors.
+    enclosure its identifier, its name and its sensors. When the first group is PCI slots, the identifier and the name
+    are made from the model, and the enclosure has no sensors.
 
     `shows_unnamed_elements` is true when `enclosure2.query` shows the elements that have no text.
     """
@@ -95,8 +96,8 @@ class Controller:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Shelf:
-    """A box with only drives. The name of its SES device says which one it is, and each such device is one shelf."""
+class Jbod:
+    """A box with only drives. The name of its SES device says which one it is, and each such device is one JBOD."""
 
     model: str
     bays: SesBays

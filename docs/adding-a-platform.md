@@ -1,7 +1,7 @@
 # How to add a platform
 
 This page has the steps from a new box in the lab to a tested entry. [platforms.md](platforms.md) explains each field of
-an entry. The example is the ES102, which is a shelf.
+an entry. The example is the ES102, which is a JBOD.
 
 ## 1. Find out what the box says
 
@@ -26,7 +26,7 @@ TRUENAS-M60-HA
     ...
 ```
 
-A shelf is recognized by the name of its device, which is `HGST H4102-J` here. A controller is recognized by the product
+A JBOD is recognized by the name of its device, which is `HGST H4102-J` here. A controller is recognized by the product
 name. Ask if the box is also sold with a different name in its firmware, and put each name in the entry.
 
 ## 2. Find out which slot is which bay
@@ -44,16 +44,16 @@ Also find out which bays have an identify light and on which side each bay is.
 
 ## 3. Write the entry
 
-Put it in the file of its family in `truenas_pyenclosure/platforms`. All shelves are in `shelves.py`.
+Put it in the file of its family in `truenas_pyenclosure/platforms`. All JBODs are in `jbods.py`.
 
 ```python
-ES102 = Shelf(
+ES102 = Jbod(
     model="ES102",
     bays=SesBays(names=("HGST H4102-J",), side=Side.TOP, slots=in_order(range(1, 103), first_slot=0)),
 )
 ```
 
-Then add it to `SHELVES` or `CONTROLLERS` in `catalog.py`. Nothing else in the library changes. When you want to change
+Then add it to `JBODS` or `CONTROLLERS` in `catalog.py`. Nothing else in the library changes. When you want to change
 `resolve.py` for one product, look for a field that says what is different, or add one.
 
 A model that has the same bays as another model needs no new entry. Add its name to `models`.
@@ -75,7 +75,7 @@ hardware before you add the file.
 | `test_each_enclosure_is_the_same_as_in_middleware` | A bay with a different drive, status, light or side than in the capture. It also runs for each other capture, so it finds a change that breaks a different product. |
 | `test_each_bay_has_one_number` | A bay that is missing or that is there two times |
 | `test_no_slot_has_two_bays` | A slot that two bays use |
-| `test_each_model_and_each_shelf_has_one_entry` | A name that is already in a different entry |
+| `test_each_model_and_each_jbod_has_one_entry` | A name that is already in a different entry |
 | `test_each_model_is_in_a_capture` | A model without a capture |
 
 ## 6. Test on the hardware

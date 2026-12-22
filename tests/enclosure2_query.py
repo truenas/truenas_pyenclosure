@@ -5,15 +5,15 @@ from typing import Any
 from truenas_pyenclosure.constants import ElementType
 from truenas_pyenclosure.platforms import Side
 from truenas_pyenclosure.resolve import Bay, Enclosure
-from truenas_pyenclosure.ses import element_reading, reading_text, status_text, type_name
+from truenas_pyenclosure.ses import element_reading, reading_text, status_text
 
 
-def row(kind: int, status: int, descriptor: str | None) -> dict[str, Any]:
+def row(name: str | None, status: str, value: str | None, value_raw: int | None) -> dict[str, Any]:
     return {
-        "descriptor": "<empty>" if descriptor is None else descriptor,
-        "status": status_text(status),
-        "value": reading_text(element_reading(kind, status)),
-        "value_raw": status,
+        "descriptor": "<empty>" if name is None else name,
+        "status": status,
+        "value": value,
+        "value_raw": value_raw,
     }
 
 
@@ -32,7 +32,8 @@ def bay_row(bay: Bay, model: str, pci_slots: list[int]) -> dict[str, Any]:
             "enclosure_sg": f"/dev/{device.sg}",
             "enclosure_bsg": f"/dev/bsg/{device.address}",
         }
-    return row(ElementType.ARRAY_DEVICE_SLOT, bay.status, descriptor) | {
+    value = reading_text(element_reading(ElementType.ARRAY_DEVICE_SLOT, bay.status))
+    return row(descriptor, status_text(bay.status), value, bay.status) | {
         "dev": bay.drive,
         "supports_identify_light": bay.can_identify,
         "drive_bay_light_status": None if bay.light_is_on is None else "ON" if bay.light_is_on else "OFF",
@@ -47,21 +48,22 @@ def bay_row(bay: Bay, model: str, pci_slots: list[int]) -> dict[str, Any]:
 def enclosure2_entry(enclosure: Enclosure, product_name: str) -> dict[str, Any]:
     """Return the enclosure as `enclosure2.query` shows it, without the label of the user."""
     device = enclosure.device
+    assert device is not None
     pci_slots = [bay.number for bay in enclosure.bays if bay.ses_slot is None]
     elements = {
         "Array Device Slot": {str(bay.number): bay_row(bay, enclosure.model, pci_slots) for bay in enclosure.bays}
     }
-    for element in enclosure.elements:
-        kind = type_name(element.kind)
-        assert kind is not None
-        elements.setdefault(kind, {})[str(element.number)] = row(element.kind, element.status, element.descriptor)
+    for sensor in enclosure.sensors:
+        elements.setdefault(sensor.kind, {})[sensor.key] = row(
+            sensor.name, sensor.status_text, sensor.reading_text, sensor.status
+        )
     return {
-        "name": f"{device.vendor} {device.product} {device.revision}",
+        "name": enclosure.name,
         "model": enclosure.model,
         "controller": enclosure.is_controller,
         "dmi": product_name,
-        "status": list(device.ses.conditions),
-        "id": device.ses.identifier,
+        "status": list(enclosure.conditions),
+        "id": enclosure.identifier,
         "vendor": device.vendor,
         "product": device.product,
         "revision": device.revision,

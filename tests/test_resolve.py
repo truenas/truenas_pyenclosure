@@ -2,19 +2,20 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from types import MappingProxyType
 from typing import Any
 
 import pytest
 
 from tests.enclosure2_query import enclosure2_entry
 from tests.support import load_snapshot, read_snapshots
-from truenas_pyenclosure.platforms import CONTROLLERS, SHELVES, Side
-from truenas_pyenclosure.resolve import Enclosure, model_name, resolve
+from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, Controller, PciSlotBays, Side
+from truenas_pyenclosure.resolve import Enclosure, Sensor, model_name, resolve, resolve_controller
 from truenas_pyenclosure.ses import Element
 from truenas_pyenclosure.snapshot import EnclosureDevice, Snapshot
 
 MODELS = frozenset(
-    (*(model for controller in CONTROLLERS for model in controller.models), *(shelf.model for shelf in SHELVES))
+    (*(model for controller in CONTROLLERS for model in controller.models), *(jbod.model for jbod in JBODS))
 )
 
 
@@ -129,7 +130,9 @@ def test_the_lower_identifier_is_first_on_one_hba() -> None:
     addresses = device_of_bays(r40)
     assert {addresses[bay] for bay in range(1, 25)} == {"0:0:9:0"}
     assert {addresses[bay] for bay in range(25, 49)} == {"0:0:31:0"}
+    assert r40.device is not None
     assert r40.device.address == "0:0:9:0"
+    assert r40.identifier == r40.device.ses.identifier
 
 
 def test_the_first_hba_is_first_when_each_expander_has_its_own() -> None:
@@ -149,6 +152,7 @@ def test_the_only_expander_of_an_r40_has_the_first_bays(missing: str, left: str)
     system = resolve(without(load_snapshot("r40"), missing))
     (r40,) = system.enclosures
     assert device_of_bays(r40) == dict.fromkeys(range(1, 25), left)
+    assert r40.device is not None
     assert r40.device.address == left
     assert r40.bay_counts[Side.FRONT] == 48
     assert system.problems == (
@@ -188,7 +192,7 @@ def test_no_bays_are_shown_when_two_expanders_have_one_identifier() -> None:
     assert system.problems[0] == f"R40: the SES devices for bay 1 and 23 more have the same identifier {identifier}"
 
 
-def test_a_broken_controller_does_not_hide_a_shelf() -> None:
+def test_a_broken_controller_does_not_hide_a_jbod() -> None:
     system = resolve(without(load_snapshot("m60"), "1:0:5:0"))
     assert [enclosure.model for enclosure in system.enclosures] == ["ES102"]
     assert system.problems == (
@@ -283,15 +287,58 @@ def test_a_drive_in_a_rear_bay() -> None:
     assert drives(m50)[27] is None
 
 
-def test_the_shelves_are_in_the_order_of_their_identifiers() -> None:
+def test_the_jbods_are_in_the_order_of_their_identifiers() -> None:
     snapshot = load_snapshot("m60")
     es102 = next(device for device in snapshot.devices if device.address == "2:0:1:0")
     others = tuple(
         replace(es102, address=f"9:0:{number}:0", ses=replace(es102.ses, identifier=identifier))
         for number, identifier in enumerate(("6000000000000000", "0000000000000001"))
     )
-    enclosures = resolve(replace(snapshot, devices=(*others, *snapshot.devices))).enclosures
-    assert [enclosure.device.address for enclosure in enclosures] == ["1:0:5:0", "9:0:1:0", "2:0:1:0", "9:0:0:0"]
+    _, *jbods = resolve(replace(snapshot, devices=(*others, *snapshot.devices))).enclosures
+    assert [jbod.identifier for jbod in jbods] == ["0000000000000001", es102.ses.identifier, "6000000000000000"]
+
+
+def test_an_enclosure_without_an_ses_device() -> None:
+    slots = MappingProxyType({1: "0-1", 2: "0-2", 3: "0-3"})
+    controller = Controller(
+        models=("M50",), bays=(PciSlotBays(below=r"\_SB_.PC03.BR3A", side=Side.FRONT, slots=slots),)
+    )
+    problems: list[str] = []
+    m50 = resolve_controller(controller, "M50", load_snapshot("m50"), problems)
+    assert m50 is not None
+    assert (m50.identifier, m50.name, m50.conditions) == ("m50_nvme_enclosure", "M50 NVMe Enclosure", ("OK",))
+    assert (m50.device, m50.sensors, m50.is_controller) == (None, (), True)
+    assert drives(m50) == {1: "nvme1n1", 2: "nvme2n1", 3: None}
+    assert m50.bay_counts[Side.FRONT] == 3
+    assert problems == []
+
+
+def test_the_sensors_of_an_es102() -> None:
+    es102 = resolve(load_snapshot("m60")).enclosures[1]
+    assert next(sensor for sensor in es102.sensors if sensor.kind == "Cooling") == Sensor(
+        kind="Cooling",
+        key="109",
+        name="FAN ENCL 1",
+        status=0x01042FA5,
+        status_text="OK",
+        reading_text="10710 RPM",
+    )
+
+
+def test_an_element_whose_type_has_no_name_is_not_a_sensor() -> None:
+    snapshot = load_snapshot("m60")
+    before = resolve(snapshot).enclosures[1]
+    removed = before.sensors[0]
+    after = resolve(
+        change(
+            snapshot,
+            "2:0:1:0",
+            lambda device: change_elements(
+                device, lambda element: replace(element, kind=0x80) if str(element.number) == removed.key else element
+            ),
+        )
+    ).enclosures[1]
+    assert after.sensors == before.sensors[1:]
 
 
 def test_the_problems_of_the_snapshot_are_kept() -> None:

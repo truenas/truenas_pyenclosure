@@ -6,7 +6,7 @@ This page explains what an enclosure says about itself and how the `ses` package
 
 | Word | Meaning |
 |------|---------|
-| Enclosure | A box with drive bays, fans, power supplies and sensors. It can be the TrueNAS system itself or a shelf. |
+| Enclosure | A box with drive bays, fans, power supplies and sensors. It can be the TrueNAS system itself or a JBOD. |
 | SES | SCSI Enclosure Services, the standard that says how an enclosure reports its parts. |
 | SES device | The chip or the driver that answers for an enclosure. Linux shows it as a SCSI device with a `/dev/sg` file. One enclosure can have more than one. |
 | Element | One part that has a status, such as a slot, a fan or a temperature sensor. |
