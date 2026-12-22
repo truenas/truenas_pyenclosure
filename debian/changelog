@@ -1,3 +1,13 @@
+truenas-pyenclosure (0.4.0-0~truenas+1) unstable; urgency=medium
+
+  * Add resolve, which makes the enclosures and their bays from a
+    snapshot.
+  * Add the platforms package with the H-series, the M-series, the
+    MINI-3.0-X+, the R20, the R20B, the R40, the V140, the V160 and the
+    ES102.
+
+ -- caleb <yocalebo@gmail.com>  Tue, 22 Dec 2026 00:00:00 +0000
+
 truenas-pyenclosure (0.3.0-0~truenas+1) unstable; urgency=medium
 
   * Add the snapshot package, which reads the enclosures, the drives and

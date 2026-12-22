@@ -46,6 +46,37 @@ repositories.
 | `truenas_pyenclosure.resolve` | Make the enclosures from a snapshot and the platform entries |
 | `truenas_pyenclosure.identify` | Turn the identify light of a bay on or off |
 
+## Find the enclosures
+
+```python
+from truenas_pyenclosure.resolve import resolve
+from truenas_pyenclosure.ses import status_text
+from truenas_pyenclosure.snapshot import take_snapshot
+
+system = resolve(take_snapshot())
+for enclosure in system.enclosures:
+    print(enclosure.model, enclosure.device.ses.identifier)
+    for bay in enclosure.bays:
+        print(bay.number, bay.side, bay.drive, status_text(bay.status), bay.light_is_on)
+for problem in system.problems:
+    print(problem)
+```
+
+The system itself is the first enclosure, and the shelves come after it. When the library is not certain which drive is
+in a bay, it leaves the bay out and says why in `system.problems`.
+
+[docs/platforms.md](docs/platforms.md) explains how the library knows where the bays are, and
+[docs/adding-a-platform.md](docs/adding-a-platform.md) has the steps to add a new enclosure.
+
+| Kind | Models |
+|------|--------|
+| H-series | H10, H20, H30 |
+| M-series | M30, M40, M50, M60 |
+| MINI | MINI-3.0-X+ |
+| R-series | R20, R20B, R40 |
+| V-series | V140, V160 |
+| Shelves | ES102 |
+
 ## Take a snapshot
 
 A snapshot is everything that the library knows about one machine at one moment. [docs/snapshot.md](docs/snapshot.md)

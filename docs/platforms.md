@@ -1,0 +1,151 @@
+# How a platform is described
+
+This page explains the entries in `truenas_pyenclosure/platforms` and how `resolve` uses them.
+[adding-a-platform.md](adding-a-platform.md) has the steps to add one, [snapshot.md](snapshot.md) explains what is read
+from a machine, and [ses.md](ses.md) explains what an SES device says.
+
+## The problem
+
+A snapshot says that the SES device `1:0:5:0` has the drive `sdb` in slot 8. A user wants to know that `sdb` is in bay 9
+on the front of the M60. The number on the front of a bay is not in any file and not in any page. Somebody has to write
+it down for each product, and an entry is the place where it is written down.
+
+```
+take_snapshot()  ──►  Snapshot  ──►  resolve()  ──►  System
+                                        ▲
+                                        │
+                                    platforms/
+```
+
+`resolve` has all of the code and no knowledge about the products. The entries have all of the knowledge and no code. A
+change in one entry can therefore not change a different product.
+
+## The words
+
+| Word | Meaning |
+|------|---------|
+| Controller | The TrueNAS system itself, such as an M60 |
+| Shelf | A box with only drives that is connected to a controller, such as an ES102 |
+| Bay | A place for one drive, with the number that the user sees |
+| Slot | The same place, with the number that the SES device or the PCI bus uses |
+| Group | All bays of an enclosure that are found in the same way, and that are on the same side |
+
+## The smallest entry
+
+```python
+ES102 = Shelf(
+    model="ES102",
+    bays=SesBays(names=("HGST H4102-J",), side=Side.TOP, slots=in_order(range(1, 103), first_slot=0)),
+)
+```
+
+This says that an SES device with the vendor `HGST` and the product `H4102-J` is an ES102. It has the bays 1 to 102 on
+its top. Bay 1 is slot 0, bay 2 is slot 1, and so on.
+
+`in_order` is for bays and slots that count in the same direction. When they do not, the entry has each pair, with the
+bay first. These are front bays of a V160:
+
+```python
+slots = MappingProxyType({1: 0, 2: 3, 3: 4, 4: 7, 5: 1, 6: 2, 7: 5, 8: 6, 9: 8, 10: 11, 13: 9, 14: 10})
+```
+
+The drive, the status and the light of a bay all come from its slot number. There is no second number that somebody
+could forget to change.
+
+## How a product is recognized
+
+| What | How |
+|------|-----|
+| Controller | The product name in DMI. `TRUENAS-M60-HA` is an M60, because the text before and after the model is removed. |
+| Shelf | The vendor and the product of its SES device. Each device with such a name is one shelf. |
+
+A controller has one more group for each different way to find its bays.
+
+```python
+M50_M60 = Controller(
+    models=("M50", "M60"),
+    bays=(
+        SesBays(
+            names=("ECStream 4024Sp", "ECStream 4024Ss", "iX 4024Sp", "iX 4024Ss"),
+            side=Side.FRONT,
+            slots=in_order(range(1, 25), first_slot=0),
+        ),
+        PciSlotBays(
+            below=r"\_SB_.PC03.BR3A",
+            side=Side.REAR,
+            slots=MappingProxyType({25: "0-1", 26: "0-2", 27: "0-3", 28: "0-4"}),
+        ),
+    ),
+)
+```
+
+The first group must have bay 1. Its SES device gives the enclosure its identifier, its name and its sensors, because
+one enclosure can have more than one SES device and `enclosure2.query` shows only one of them.
+
+## Bays on an SES device
+
+`SesBays` names the device and the slot of each bay. Most products have one device with the right name, and then no
+other field is necessary.
+
+### Two devices with the same name
+
+Some products have two devices that look the same. `devices=2` says that there must be two, and there are two ways to
+find the right one.
+
+**The devices have the same slot numbers.** Both expanders of an R40 have the slots 0 to 23. `order` says how to sort
+the devices, and `position` says which one is meant.
+
+```python
+SesBays(names=EXPANDERS, devices=2, order=Order.HBA, position=0, side=Side.FRONT, slots=...)  # bays 1 to 24
+SesBays(names=EXPANDERS, devices=2, order=Order.HBA, position=1, side=Side.FRONT, slots=...)  # bays 25 to 48
+```
+
+| Order | The first device is |
+|-------|---------------------|
+| `Order.IDENTIFIER` | The one with the lowest identifier |
+| `Order.HBA` | The one on the HBA with the lowest PCI address, and on one HBA the one with the lowest identifier |
+
+**Each device reports only its own slots.** The rear bays of a V160 are on one chip that shows itself as two devices.
+One of them reports the slots 1 to 4, and the other one reports no slots. No order is necessary, because a bay is on the
+device that reports its slot.
+
+### Devices of the kernel
+
+The kernel makes an SES device for each AHCI controller, and all of them have the name `AHCI SGPIOEnclosure`. Their
+identifiers are always `3000000000000001`, `3000000000000002` and so on, so `identifier` says which one has the bays. A
+product that has no bays there does not name the device, and nothing else is necessary to ignore it.
+
+## Bays that are PCI slots
+
+An NVMe drive can be in a PCI slot without an SES device. `PciSlotBays` has the name of the PCI slot for each bay.
+
+The name of a slot is not enough. The boot drive of an M40 can be in a PCI slot with the name `0-2`, and bay 26 is also
+`0-2`. `below` is the ACPI path of the PCI device to which the bays are connected, and only a drive below that device
+counts.
+
+A PCI slot has no status, so the bay is `OK` when it has a drive and `Not installed` when it has none.
+
+## The other fields
+
+| Field | Why it exists |
+|-------|---------------|
+| `can_identify` | Some bays have no light, such as the rear bays of an R20. Only the hardware can say this. |
+| `rackmount` | The user interface shows it. A MINI is not in a rack, except the MINI-R. |
+| `counted` | Some M40 systems have rear bays and some do not, and nothing says which ones do. The bays are shown but not counted. |
+| `shows_unnamed_elements` | `enclosure2.query` leaves out an element without a text, but not on the H-series. |
+
+## When something is missing
+
+`resolve` never guesses. A drive that is not shown makes somebody look for the reason, and a drive in the wrong bay
+makes somebody pull the wrong drive.
+
+| What happens | What the result has | Text in `System.problems` |
+|--------------|---------------------|---------------------------|
+| One of the two expanders of an R40 does not answer | No R40. The one that is left could have the bays 1 to 24 or 25 to 48. | `R40: found 1 of 2 SES devices for bay 1 and 23 more` |
+| The AHCI device of an R20 is missing | The R20 with the bays 1 to 12 | `R20: found 0 of 1 SES devices for bay 13 and 1 more` |
+| The kernel does not have a slot | The enclosure without that bay | `ES102: cannot find slot 7 on 2:0:1:0` |
+| The device of bay 1 is missing | No enclosure, because nothing identifies it | `M60: the enclosure is not shown, because the SES device of bay 1 was not found` |
+| The model has no entry | Only the shelves | `there is no platform for the product name 'X10DRi'` |
+
+One broken enclosure never hides a different one. `System.unused_devices` has each SES device that has no bay. It is the
+first place to look when a shelf is not in the result.
