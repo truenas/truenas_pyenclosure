@@ -1,0 +1,22 @@
+name: ruff
+
+on:
+  pull_request:
+    types:
+      - 'synchronize'
+      - 'opened'
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Check that each Python file has 500 lines or fewer
+      run: |
+        git ls-files -z '*.py' | xargs -0 -r wc -l |
+          awk '$2 != "total" && $1 > 500 { print "Too many lines:", $2, $1; bad = 1 } END { exit bad }'
+    - uses: astral-sh/ruff-action@v4.1.0
+    - uses: astral-sh/ruff-action@v4.1.0
+      with:
+        args: "format --diff"

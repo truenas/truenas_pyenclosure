@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "truenas-pyenclosure"
+version = "0.1.0"
+description = "Python library that finds the drive bays and the sensors of TrueNAS enclosures"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "LGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "TrueNAS Engineering", email = "dev@truenas.com" }]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/truenas/truenas_pyenclosure"
+
+[tool.setuptools.packages.find]
+include = ["truenas_pyenclosure*"]
+
+[tool.setuptools.package-data]
+truenas_pyenclosure = ["py.typed"]
+
+[tool.mypy]
+strict = true
+files = ["truenas_pyenclosure", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
