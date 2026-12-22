@@ -3,7 +3,8 @@
 Python library that finds the drive bays and the sensors of the enclosures of a TrueNAS system. For each bay it gives
 the drive, the status and the identify light.
 
-The library is not ready to use. This repository has only the packaging, the checks and the rules at this time.
+The library is not ready to use. This repository has only the packaging, the
+rules and the captures at this time.
 
 ## Design
 
@@ -48,6 +49,45 @@ This is the planned layout. A package is added when its first module is added.
 | `truenas_pyenclosure.platforms` | One entry of data for each platform, and the quirks |
 | `truenas_pyenclosure.resolve` | Make the enclosures from a snapshot and the platform entries |
 | `truenas_pyenclosure.identify` | Turn the identify light of a bay on or off |
+
+## Captures
+
+A capture is one JSON file with everything that the library needs to know about a system, together with what
+`enclosure2.query` says on that system. The tests use it in place of the hardware.
+
+`tools/capture.py` makes a capture. It is one file that needs only Python 3.11 or later, so it also runs on a TrueNAS
+version that does not have this library. Copy it to the system and run it as root.
+
+```sh
+python3 capture.py m60.json
+```
+
+It sends only read commands and does not change the system. It saves:
+
+- the SES pages 0x00, 0x01, 0x02, 0x07 and 0x0A of each enclosure
+- the slots, disks, NVMe controllers, PCI slots, PCI devices and ACPI paths from sysfs
+- the product name and the BIOS version, but no serial number of the system
+- the answer of `enclosure2.query`, with the status page from before and after it
+
+It prints each problem that it finds and saves the rest.
+
+The file has private values, so do not add it to this repository or to a public ticket. `tools/scrub.py` makes the file
+that can be public.
+
+```sh
+python3 -m tools.scrub m60.json tests/captures/m60.json
+```
+
+| Replaced or removed | Kept |
+|---------------------|------|
+| SAS addresses and enclosure identifiers, with the vendor and the order kept | Identifiers that start with 3, which many systems share |
+| Serial numbers of drives and parts, and MAC addresses | Vendor, product and firmware version of each enclosure |
+| Labels of the user | Model, board and BIOS version of the system |
+| ES24N shelves, network cards and other PCI devices that hold no disks | PCI addresses, PCI slots and ACPI paths of the disks |
+| Build name of TrueNAS | Release of TrueNAS and version of the kernel |
+
+A private value has the same replacement in each place where it appears. `tests/captures` has one file for each
+platform, and the tests check each bay of each file against the answer of middleware.
 
 ## Checks
 

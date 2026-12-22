@@ -24,7 +24,8 @@ truenas_pyenclosure = ["py.typed"]
 
 [tool.mypy]
 strict = true
-files = ["truenas_pyenclosure", "tests"]
+files = ["truenas_pyenclosure", "tests", "tools"]
+explicit_package_bases = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
