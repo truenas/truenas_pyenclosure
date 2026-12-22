@@ -28,6 +28,14 @@ Read `README.md` first. It gives the design, the layout and the check commands.
   and API users depend on each value of it. If a change makes a value different, say
   so in the pull request.
 
+## Capture tool
+
+- `tools/capture.py` is not part of the library. It is one file that runs alone on a released TrueNAS version, so use
+  only the standard library in it and keep it able to run on Python 3.11.
+- It can call `ioctl`, start `midclt` and read the machine. The rules against these are for the library.
+- It must send only read commands.
+- If the library needs something new from the machine, add it to this tool in the same change.
+
 ## Quirks
 
 - Use a quirk only when the hardware or the firmware reports something wrong. A layout
@@ -81,10 +89,11 @@ Read `README.md` first. It gives the design, the layout and the check commands.
   result of another capture.
 - Do not change the expected result of a capture to make a test pass. Find the reason
   for the difference first.
-- This repository is public. Before you add a capture, remove serial numbers, host
-  names, IP addresses, MAC addresses and user names from it. Replace SAS addresses
-  and keep their order, because the order decides which device is first on some
-  platforms.
+- This repository is public. Add a capture only with `tools/scrub.py`, and read the
+  result before you commit it. The tool keeps the order of the SAS addresses, because
+  the order decides which device is first on some platforms.
+- Do not add a capture that has a product whose name is not in the public middleware
+  repository. Do not write the name of such a product anywhere in this repository.
 - Make sure that each new test finds the problem that it is for. Break the code,
   see the test fail, and then put the code back.
 - Before each commit, run `ruff check`, `ruff format --check`, `mypy`,
