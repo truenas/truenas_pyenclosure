@@ -34,14 +34,15 @@ SES = "5:0:0:0"
 
 def build_machine(root: Path, capture: dict[str, Any]) -> None:
     """Make the files and the links of a capture again below `root`. Each file in `dev` has the pages of its device."""
-    sysfs = root / "sys"
+    sysfs = root.resolve() / "sys"
     for target in capture["links"].values():
         (sysfs / target).mkdir(parents=True, exist_ok=True)
     # A link comes before the links that are below it.
     for path, target in sorted(capture["links"].items()):
         link = sysfs / path
         link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(sysfs / target)
+        # The kernel makes each target relative to the real directory of the link.
+        link.symlink_to(os.path.relpath(sysfs / target, link.parent.resolve()))
     for path, text in capture["files"].items():
         file = sysfs / path
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -203,14 +204,18 @@ def test_a_path_that_cannot_be_read_is_a_problem_and_does_not_stop_the_reader(
     sysfs = tmp_path / "sys"
     (sysfs / "class/dmi/id/bios_version").unlink()
     (sysfs / "class/dmi/id/bios_version").mkdir()
-    (sysfs / "class/block/sdzz").symlink_to("sdzz")
+    (sysfs / "class/block/sdzz").mkdir()
     shutil.rmtree(sysfs / "bus/pci/slots")
     (sysfs / "bus/pci/slots").touch()
+    (sysfs / "class/enclosure/9:0:0:0/SLOT 1").mkdir(parents=True)
+    (sysfs / "class/enclosure/9:0:0:0/SLOT 1/slot").write_text("1\n")
     snapshot = parse_capture(read_capture(tmp_path))
     assert [problem.partition(":")[0] for problem in snapshot.problems] == [
         "class/dmi/id/bios_version",
         "class/block/sdzz",
         "bus/pci/slots",
+        "class/enclosure/9",
+        "9",
     ]
     assert (snapshot.bios_version, snapshot.pci_slots, len(snapshot.devices)) == ("", {}, 2)
 

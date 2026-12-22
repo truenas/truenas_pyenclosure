@@ -61,16 +61,21 @@ class SysfsReader:
         self.files[path] = data.decode(errors="surrogateescape")
         return True
 
-    def follow(self, path: str) -> bool:
-        """Save the target of a link and tell if the target exists."""
+    def follow(self, path: str, directory: str | None = None) -> bool:
+        """Save the target of a link and tell if the link exists.
+
+        The kernel writes the target relative to the directory of the link. Give the real `directory` when `path` goes
+        through another link. This is much faster than `os.path.realpath`, which looks at each directory in the target,
+        and a system can have more than 1,000 drives.
+        """
         try:
-            target = os.path.realpath(f"{self.root}/{path}", strict=True)
+            target = os.readlink(f"{self.root}/{path}")
         except FileNotFoundError:
             return False
         except OSError as error:
             self.problems.append(f"{path}: {error.strerror}")
             return False
-        self.links[path] = target.removeprefix(f"{self.root}/")
+        self.links[path] = os.path.normpath(f"{directory or os.path.dirname(path)}/{target}")
         return True
 
 
@@ -80,10 +85,12 @@ def read_slots(sysfs: SysfsReader, enclosure: str) -> None:
     The `locate` file is left out on purpose. The kernel sends a command to the enclosure each time that somebody reads
     it, and SES page 0x02 already has the state of each light.
     """
-    for component in sysfs.names(f"class/enclosure/{enclosure}"):
-        path = f"class/enclosure/{enclosure}/{component}"
-        if sysfs.read(f"{path}/slot"):
-            sysfs.follow(f"{path}/device")
+    path = f"class/enclosure/{enclosure}"
+    if not sysfs.follow(path):
+        return
+    for component in sysfs.names(path):
+        if sysfs.read(f"{path}/{component}/slot"):
+            sysfs.follow(f"{path}/{component}/device", f"{sysfs.links[path]}/{component}")
 
 
 def read_device(path: Path) -> dict[int, bytes]:
