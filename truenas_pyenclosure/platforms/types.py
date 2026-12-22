@@ -45,6 +45,9 @@ class SesBays:
 
     - With an order, the bays are on the device at `position`, and the first device is 0.
     - Without an order, each device reports only its own slots, so a bay is on the device that reports its slot.
+
+    `allow_missing` is true when a missing device does not hide the bays. The devices that are left then have the first
+    positions, which can be wrong.
     """
 
     names: tuple[str, ...]
@@ -55,6 +58,7 @@ class SesBays:
     devices: int = 1
     order: Order | None = None
     position: int = 0
+    allow_missing: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

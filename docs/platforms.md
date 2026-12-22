@@ -136,16 +136,20 @@ A PCI slot has no status, so the bay is `OK` when it has a drive and `Not instal
 
 ## When something is missing
 
-`resolve` never guesses. A drive that is not shown makes somebody look for the reason, and a drive in the wrong bay
-makes somebody pull the wrong drive.
+When it is not certain which drive is in a bay, the bay is left out. A drive that is not shown makes somebody look for
+the reason, and a drive in the wrong bay makes somebody pull the wrong drive.
 
 | What happens | What the result has | Text in `System.problems` |
 |--------------|---------------------|---------------------------|
-| One of the two expanders of an R40 does not answer | No R40. The one that is left could have the bays 1 to 24 or 25 to 48. | `R40: found 1 of 2 SES devices for bay 1 and 23 more` |
+| One of the two front devices of a V160 does not answer | No V160. The one that is left could have either half of the bays. | `V160: found 1 of 2 SES devices for bay 1 and 11 more` |
+| One of the two expanders of an R40 does not answer | The one that is left has the bays 1 to 24 | `R40: found 1 of 2 SES devices for bay 1 and 23 more` |
 | The AHCI device of an R20 is missing | The R20 with the bays 1 to 12 | `R20: found 0 of 1 SES devices for bay 13 and 1 more` |
 | The kernel does not have a slot | The enclosure without that bay | `ES102: cannot find slot 7 on 2:0:1:0` |
 | The device of bay 1 is missing | No enclosure, because nothing identifies it | `M60: the enclosure is not shown, because the SES device of bay 1 was not found` |
-| The model has no entry | Only the shelves | `there is no platform for the product name 'X10DRi'` |
+| The model has no entry | Nothing, also when a known shelf is connected | `there is no platform for the product name 'X10DRi'` |
+
+The R40 is the only exception to the first rule. `enclosure2.query` shows the bays of the only expander as 1 to 24, and
+its answer must not change, so the entry has `allow_missing=True`. These bays can be wrong, and the problem is reported.
 
 One broken enclosure never hides a different one. `System.unused_devices` has each SES device that has no bay. It is the
 first place to look when a shelf is not in the result.

@@ -137,7 +137,8 @@ def select_devices(
     bays = f"bay {min(group.slots)} and {len(group.slots) - 1} more"
     if len(found) != group.devices:
         problems.append(f"{model}: found {len(found)} of {group.devices} SES devices for {bays}")
-        return ()
+        if not group.allow_missing or not group.position < len(found) < group.devices:
+            return ()
     if group.order is None:
         return tuple(found)
     keys = {order_key(device, group.order): device for device in found}
@@ -147,23 +148,20 @@ def select_devices(
     return (keys[sorted(keys)[group.position]],)
 
 
-def slots_by_number(devices: Iterable[EnclosureDevice]) -> dict[int, SesSlot]:
-    """Return the slot of each number. A number that two devices have in the same way is not in the result.
+def slots_by_number(devices: Sequence[EnclosureDevice]) -> dict[int, SesSlot]:
+    """Return the slot of each number.
 
-    A V160 has two devices for its rear bays. One reports the slots, and the other one has only positions with the same
-    numbers.
+    With more than one device, only a number that exactly one of them reports is in the result. A V160 has two devices
+    for its rear bays. One reports the slots, and the other one has only positions with the same numbers.
     """
     candidates: dict[int, list[SesSlot]] = {}
     for device in devices:
         for element in device.ses.elements:
-            if element.slot is not None and element.slot in device.drives:
+            if element.slot is None or element.slot not in device.drives:
+                continue
+            if element.slot_reported or len(devices) == 1:
                 candidates.setdefault(element.slot, []).append(SesSlot(device=device, element=element))
-    slots = {}
-    for number, found in candidates.items():
-        owners = [slot for slot in found if slot.element.slot_reported] or found
-        if len(owners) == 1:
-            slots[number] = owners[0]
-    return slots
+    return {number: found[0] for number, found in candidates.items() if len(found) == 1}
 
 
 def ses_bays(group: SesBays, devices: Sequence[EnclosureDevice], model: str, problems: list[str]) -> list[Bay]:
@@ -261,13 +259,8 @@ def make_enclosure(
     )
 
 
-def resolve_controller(snapshot: Snapshot, problems: list[str]) -> Enclosure | None:
-    """Return the TrueNAS system itself, or `None` when its model has no entry."""
-    model = model_name(snapshot.product_name)
-    controller = next((controller for controller in CONTROLLERS if model in controller.models), None)
-    if controller is None:
-        problems.append(f"there is no platform for the product name {snapshot.product_name!r}")
-        return None
+def resolve_controller(controller: Controller, model: str, snapshot: Snapshot, problems: list[str]) -> Enclosure | None:
+    """Return the TrueNAS system itself."""
     bays: list[Bay] = []
     for group in controller.bays:
         if isinstance(group, SesBays):
@@ -278,16 +271,25 @@ def resolve_controller(snapshot: Snapshot, problems: list[str]) -> Enclosure | N
 
 
 def resolve(snapshot: Snapshot) -> System:
-    """Return the enclosures of the machine from which `snapshot` was taken. This function does no I/O."""
+    """Return the enclosures of the machine from which `snapshot` was taken. This function does no I/O.
+
+    A machine whose model has no entry has no enclosures, and its shelves are not shown either. `enclosure2.query` does
+    the same.
+    """
     problems = list(snapshot.problems)
-    controller = resolve_controller(snapshot, problems)
-    shelves = [
+    model = model_name(snapshot.product_name)
+    controller = next((controller for controller in CONTROLLERS if model in controller.models), None)
+    if controller is None:
+        problems.append(f"there is no platform for the product name {snapshot.product_name!r}")
+        return System(enclosures=(), unused_devices=snapshot.devices, problems=tuple(problems))
+    found = [resolve_controller(controller, model, snapshot, problems)]
+    found += [
         make_enclosure(shelf.model, (shelf.bays,), ses_bays(shelf.bays, (device,), shelf.model, problems), problems)
         for device in sorted(snapshot.devices, key=lambda device: device.ses.identifier)
         for shelf in SHELVES
         if ses_name(device) in shelf.bays.names
     ]
-    enclosures = tuple(enclosure for enclosure in (controller, *shelves) if enclosure is not None)
+    enclosures = tuple(enclosure for enclosure in found if enclosure is not None)
     used = {
         bay.ses_slot.device.address for enclosure in enclosures for bay in enclosure.bays if bay.ses_slot is not None
     }

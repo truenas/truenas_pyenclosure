@@ -144,15 +144,37 @@ def test_the_first_hba_is_first_when_each_expander_has_its_own() -> None:
     assert {addresses[bay] for bay in range(25, 49)} == {"0:0:9:0"}
 
 
-def test_no_bays_are_shown_when_an_expander_is_missing() -> None:
-    system = resolve(without(load_snapshot("r40"), "0:0:9:0"))
-    assert system.enclosures == ()
-    assert "0:0:31:0" in {device.address for device in system.unused_devices}
+@pytest.mark.parametrize(("missing", "left"), [("0:0:9:0", "0:0:31:0"), ("0:0:31:0", "0:0:9:0")])
+def test_the_only_expander_of_an_r40_has_the_first_bays(missing: str, left: str) -> None:
+    system = resolve(without(load_snapshot("r40"), missing))
+    (r40,) = system.enclosures
+    assert device_of_bays(r40) == dict.fromkeys(range(1, 25), left)
+    assert r40.device.address == left
+    assert r40.bay_counts[Side.FRONT] == 48
     assert system.problems == (
         "R40: found 1 of 2 SES devices for bay 1 and 23 more",
         "R40: found 1 of 2 SES devices for bay 25 and 23 more",
-        "R40: the enclosure is not shown, because the SES device of bay 1 was not found",
     )
+
+
+def test_an_r40_without_expanders_is_not_shown() -> None:
+    system = resolve(without(without(load_snapshot("r40"), "0:0:9:0"), "0:0:31:0"))
+    assert system.enclosures == ()
+    assert len(system.problems) == 3
+
+
+def test_an_r40_with_three_expanders_is_not_shown() -> None:
+    snapshot = load_snapshot("r40")
+    third = tuple(replace(device, address="9:0:0:0") for device in snapshot.devices if device.address == "0:0:9:0")
+    system = resolve(replace(snapshot, devices=(*snapshot.devices, *third)))
+    assert system.enclosures == ()
+    assert system.problems[0] == "R40: found 3 of 2 SES devices for bay 1 and 23 more"
+
+
+def test_the_front_bays_of_a_v160_need_both_devices() -> None:
+    system = resolve(without(load_snapshot("v160"), "4:1:89:0"))
+    assert system.enclosures == ()
+    assert system.problems[0] == "V160: found 1 of 2 SES devices for bay 1 and 11 more"
 
 
 def test_no_bays_are_shown_when_two_expanders_have_one_identifier() -> None:
@@ -239,6 +261,17 @@ def test_a_slot_that_two_devices_report_is_not_used() -> None:
     assert system.problems == ("V160: cannot find slot 1, 2, 3 on 1:0:0:0 and 3:0:0:0",)
 
 
+def test_a_missing_slot_is_not_taken_from_the_other_device() -> None:
+    snapshot = change(
+        load_snapshot("v160"),
+        "1:0:0:0",
+        lambda device: replace(device, drives={slot: drive for slot, drive in device.drives.items() if slot != 1}),
+    )
+    system = resolve(snapshot)
+    assert [bay.number for bay in system.enclosures[0].bays] == [*range(1, 25), 26, 27, 28]
+    assert system.problems == ("V160: cannot find slot 1 on 1:0:0:0 and 3:0:0:0",)
+
+
 def test_a_drive_in_a_rear_bay() -> None:
     snapshot = load_snapshot("m50")
     (m50,) = resolve(snapshot).enclosures
@@ -265,7 +298,9 @@ def test_the_problems_of_the_snapshot_are_kept() -> None:
     assert resolve(snapshot).problems == snapshot.problems
 
 
-def test_a_system_of_somebody_else() -> None:
-    system = resolve(replace(load_snapshot("m60"), product_name="X10DRi"))
-    assert [enclosure.model for enclosure in system.enclosures] == ["ES102"]
+def test_nothing_is_shown_when_the_model_has_no_platform() -> None:
+    snapshot = replace(load_snapshot("m60"), product_name="X10DRi")
+    system = resolve(snapshot)
+    assert system.enclosures == ()
+    assert system.unused_devices == snapshot.devices
     assert system.problems == ("there is no platform for the product name 'X10DRi'",)

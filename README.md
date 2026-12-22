@@ -62,7 +62,8 @@ for problem in system.problems:
     print(problem)
 ```
 
-The system itself is the first enclosure, and the shelves come after it. When the library is not certain which drive is
+The system itself is the first enclosure, and the shelves come after it. A system whose model has no entry has no
+enclosures. When the library is not certain which drive is
 in a bay, it leaves the bay out and says why in `system.problems`.
 
 [docs/platforms.md](docs/platforms.md) explains how the library knows where the bays are, and
