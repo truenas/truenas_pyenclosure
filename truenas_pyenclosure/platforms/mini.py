@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import MappingProxyType
 
 from truenas_pyenclosure.platforms.ahci import AHCI, FIRST_AHCI, SECOND_AHCI
+from truenas_pyenclosure.platforms.quirks import BAY_7_HAS_STATUS_OF_SLOT_3
 from truenas_pyenclosure.platforms.types import Controller, SesBays, Side, in_order
 
 __all__ = (
@@ -52,7 +53,6 @@ MINI_3_0_E_PLUS = Controller(
     rackmount=False,
 )
 
-# middleware takes the drive of bay 7 from slot 5 and its status from slot 3. The entry has the slot of the drive.
 MINI_3_0_X = Controller(
     models=("MINI-3.0-X",),
     bays=(
@@ -72,6 +72,7 @@ MINI_3_0_X = Controller(
         ),
     ),
     rackmount=False,
+    quirks=(BAY_7_HAS_STATUS_OF_SLOT_3,),
 )
 # The drives of a system with version 1.0 in DMI are on different ports.
 MINI_3_0_X_V1 = Controller(

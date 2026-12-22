@@ -43,6 +43,8 @@ repositories.
 | `truenas_pyenclosure.ses` | Read SES pages and decode them into dataclasses |
 | `truenas_pyenclosure.snapshot` | Read the machine, and save and load what was read |
 | `truenas_pyenclosure.platforms` | One entry of data for each platform, and the quirks |
+| `truenas_pyenclosure.bays` | Find the bays of each SES device and of the system from a platform entry |
+| `truenas_pyenclosure.nvme_bays` | Find the drives of the bays that have no SES device |
 | `truenas_pyenclosure.resolve` | Make the enclosures from a snapshot and the platform entries |
 | `truenas_pyenclosure.identify` | Turn the identify light of a bay on or off |
 
@@ -65,8 +67,8 @@ for problem in system.problems:
 ```
 
 The system itself is the first enclosure, and the JBODs come after it. A system whose model has no entry has no
-enclosures. When the library is not certain which drive is in a bay, it leaves the bay out and says why in
-`system.problems`.
+enclosures. When a part of the system does not answer, the result is what `enclosure2.query` shows in that case, and
+`system.problems` says what is missing.
 
 [docs/platforms.md](docs/platforms.md) explains how the library knows where the bays are, and
 [docs/adding-a-platform.md](docs/adding-a-platform.md) has the steps to add a new enclosure.

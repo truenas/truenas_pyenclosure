@@ -55,15 +55,15 @@ class SesBays:
     at the end of a name stands for any text. `identifier` is only for devices that have one name and a fixed
     identifier.
 
-    `devices` is how many SES devices with such a name the system has. The bays are not used when the system has more
-    or fewer, because the drives could then be in the wrong bays. When there are more than one, `order` says how these
-    bays find their device:
+    `devices` is how many SES devices with such a name the system has. When there are more than one, `order` says how
+    these bays find their device:
 
     - With an order, the bays are on the device at `position`, and the first device is 0.
     - Without an order, each device reports only its own slots, so a bay is on the device that reports its slot.
 
-    `allow_missing` is true when a missing device does not hide the bays. The devices that are left then have the first
-    positions, which can be wrong.
+    When the system does not have this number of devices, nothing says which slot is which bay. The slots are then in
+    the result without a bay. When `allow_missing` is true, a device that is alone has the bays at position 0, which can
+    be wrong.
     """
 
     names: tuple[str, ...]
@@ -130,12 +130,15 @@ class SwitchPortBays(NvmeBays):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Quirk:
-    """Something that the hardware or the firmware of a platform reports wrong, and what to do about it.
+    """Something about a platform that its entry cannot say, and what to do about it.
+
+    Most quirks are for hardware or firmware that reports something wrong. The other ones keep an answer of
+    `enclosure2.query` that does not agree with the rest of the entry.
 
     `reason` says what is wrong and on which platform and firmware it was seen.
 
-    `change_snapshot` returns the snapshot as it would be without the mistake. Only the platforms that list the quirk
-    get the changed snapshot. `is_false_alarm` says that the bad status of an element means nothing.
+    `change_snapshot` returns the snapshot that the platform needs. Only the platforms that list the quirk get the
+    changed snapshot. `is_false_alarm` says that the bad status of an element means nothing.
     """
 
     name: str
@@ -155,14 +158,16 @@ class Controller:
     sensors. When the first group has no SES device, the identifier and the name are made from the model, and the
     enclosure has no sensors.
 
-    `shows_unnamed_elements` is true when `enclosure2.query` shows the elements that have no text.
+    `shows_unnamed_slots` is true when `enclosure2.query` shows a slot that has no text, and `shows_unnamed_sensors` is
+    the same for all other elements.
     """
 
     models: tuple[str, ...]
     bays: tuple[SesBays | NvmeBays, ...]
     version: str | None = None
     rackmount: bool = True
-    shows_unnamed_elements: bool = False
+    shows_unnamed_slots: bool = False
+    shows_unnamed_sensors: bool = False
     quirks: tuple[Quirk, ...] = ()
 
 

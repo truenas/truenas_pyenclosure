@@ -4,11 +4,19 @@ from dataclasses import replace
 from types import MappingProxyType
 
 from truenas_pyenclosure.constants import ElementType
+from truenas_pyenclosure.platforms.ahci import SECOND_AHCI
 from truenas_pyenclosure.platforms.types import Quirk
 from truenas_pyenclosure.ses.device import Element
-from truenas_pyenclosure.snapshot.types import Snapshot
+from truenas_pyenclosure.snapshot.types import EnclosureDevice, Snapshot
 
-__all__ = ("NO_CURRENT_IS_CRITICAL", "OLD_R60_SLOT_NUMBERS", "add_50_to_r60_slots", "is_iom_without_current")
+__all__ = (
+    "BAY_7_HAS_STATUS_OF_SLOT_3",
+    "NO_CURRENT_IS_CRITICAL",
+    "OLD_R60_SLOT_NUMBERS",
+    "add_50_to_r60_slots",
+    "copy_status_of_slot_3_to_slot_5",
+    "is_iom_without_current",
+)
 
 
 def add_50_to_r60_slots(snapshot: Snapshot) -> Snapshot:
@@ -26,8 +34,8 @@ def add_50_to_r60_slots(snapshot: Snapshot) -> Snapshot:
 OLD_R60_SLOT_NUMBERS = Quirk(
     name="old-r60-slot-numbers",
     reason=(
-        "An older BIOS of the R60 gives the PCI slots of the bays the numbers 1 to 12 and not 51 to 62. An R60 with "
-        "BIOS R19_F35 has the old numbers. R20_F36 and R21_F37 have the new ones."
+        "On some R60 systems the PCI slots of the bays have the numbers 1 to 12 and not 51 to 62. An R60 with BIOS "
+        "R19_F35 has the numbers 1 to 12. R60 systems with R20_F36 and R21_F37 have 51 to 62."
     ),
     change_snapshot=add_50_to_r60_slots,
 )
@@ -51,4 +59,26 @@ NO_CURRENT_IS_CRITICAL = Quirk(
         "NAS-140225 has a system with firmware 4011 that does this."
     ),
     is_false_alarm=is_iom_without_current,
+)
+
+
+def copy_status_of_slot_3_to_slot_5(snapshot: Snapshot) -> Snapshot:
+    def change(device: EnclosureDevice) -> EnclosureDevice:
+        slots = {element.slot: element for element in device.ses.elements if element.slot is not None}
+        if device.ses.identifier != SECOND_AHCI or not {3, 5} <= slots.keys():
+            return device
+        copy = replace(slots[5], status=slots[3].status, descriptor=slots[3].descriptor)
+        elements = tuple(copy if element is slots[5] else element for element in device.ses.elements)
+        return replace(device, ses=replace(device.ses, elements=elements))
+
+    return replace(snapshot, devices=tuple(change(device) for device in snapshot.devices))
+
+
+BAY_7_HAS_STATUS_OF_SLOT_3 = Quirk(
+    name="bay-7-has-status-of-slot-3",
+    reason=(
+        "enclosure2.query shows the drive of slot 5 in bay 7 of a MINI-3.0-X, and it shows the status and the text of "
+        "slot 3 there. API users get this answer today, so it must not change without a test on the hardware."
+    ),
+    change_snapshot=copy_status_of_slot_3_to_slot_5,
 )

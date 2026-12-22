@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from truenas_pyenclosure.bays import SLOT_KIND, Bay
 from truenas_pyenclosure.constants import ElementType
 from truenas_pyenclosure.platforms import Side
-from truenas_pyenclosure.resolve import Bay, Enclosure
+from truenas_pyenclosure.resolve import Enclosure
 from truenas_pyenclosure.ses import element_reading, reading_text, status_text
 
 
@@ -48,9 +49,9 @@ def bay_row(bay: Bay, model: str, pci_slots: list[int]) -> dict[str, Any]:
 def enclosure2_entry(enclosure: Enclosure, product_name: str) -> dict[str, Any]:
     """Return the enclosure as `enclosure2.query` shows it, without the label of the user."""
     pci_slots = [bay.number for bay in enclosure.bays if bay.ses_slot is None]
-    elements = {
-        "Array Device Slot": {str(bay.number): bay_row(bay, enclosure.model, pci_slots) for bay in enclosure.bays}
-    }
+    elements: dict[str, dict[str, Any]] = {}
+    if enclosure.bays:
+        elements[SLOT_KIND] = {str(bay.number): bay_row(bay, enclosure.model, pci_slots) for bay in enclosure.bays}
     for sensor in enclosure.sensors:
         elements.setdefault(sensor.kind, {})[sensor.key] = row(
             sensor.name, sensor.status_text, sensor.reading_text, sensor.status
@@ -65,13 +66,17 @@ def enclosure2_entry(enclosure: Enclosure, product_name: str) -> dict[str, Any]:
         "id": enclosure.identifier,
         "bsg": None,
         "sg": None,
+        "elements": elements,
+    }
+    if enclosure.rackmount is None:
+        return entry
+    entry |= {
         "rackmount": enclosure.rackmount,
         "top_loaded": enclosure.bay_counts[Side.TOP] > 0,
         "front_loaded": enclosure.bay_counts[Side.FRONT] > 0,
         "front_slots": enclosure.bay_counts[Side.FRONT],
         "rear_slots": enclosure.bay_counts[Side.REAR],
         "internal_slots": enclosure.bay_counts[Side.INTERNAL],
-        "elements": elements,
     }
     if (device := enclosure.device) is None:
         return entry

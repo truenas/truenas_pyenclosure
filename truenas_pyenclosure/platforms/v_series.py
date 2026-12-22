@@ -38,6 +38,7 @@ V1XX = Controller(
         ),
         REAR,
     ),
+    shows_unnamed_slots=True,
 )
 
 # One chip has all front bays. It is split into two SES devices, and both have the same identifier and the elements of
@@ -80,4 +81,5 @@ V2XX = Controller(
         ),
         REAR,
     ),
+    shows_unnamed_slots=True,
 )

@@ -45,6 +45,8 @@ def pci_slot_drives(group: PciSlotBays, snapshot: Snapshot, model: str, problems
 
     When the BIOS gives one number to several slots, the kernel adds -1, -2 and so on to the names of the later ones, in
     `drivers/pci/slot.c`. On an R60 with BIOS R19_F35, slot 9 is a network card and slot 9-1 is a bay.
+
+    When more than one of them has a drive, `enclosure2.query` shows the drive of the slot that the kernel lists last.
     """
     below = ("",) if group.below is None else directories_at(snapshot, group.below)
     drives = {
@@ -54,19 +56,30 @@ def pci_slot_drives(group: PciSlotBays, snapshot: Snapshot, model: str, problems
     }
     found: dict[int, str | None] = {}
     for number, slot in group.slots.items():
-        addresses = {address for name, address in snapshot.pci_slots.items() if slot in (name, name.rpartition("-")[0])}
-        in_slot = sorted(drives[address] for address in addresses & drives.keys())
+        in_slot = [
+            drives[address]
+            for name, address in snapshot.pci_slots.items()
+            if slot in (name, name.partition("-")[0]) and address in drives
+        ]
         if len(in_slot) > 1:
-            problems.append(f"{model}: the drives {' and '.join(in_slot)} can both be in bay {number}")
-            continue
-        found[number] = in_slot[0] if in_slot else None
+            problems.append(f"{model}: the drives {' and '.join(sorted(in_slot))} can both be in bay {number}")
+        found[number] = in_slot[-1] if in_slot else None
     return found
 
 
 def acpi_drives(group: AcpiBays, snapshot: Snapshot) -> dict[int, str | None]:
-    """Return the first drive below the PCI device of each bay. A bay whose ACPI path has no PCI device is empty."""
+    """Return the first drive below the PCI device of each bay.
+
+    `enclosure2.query` looks at the ACPI paths in their order and stops at the first one that has no PCI device. It
+    shows each bay after that one as empty.
+    """
     drives = nvme_drives(snapshot)
-    return {number: first_drive_below(directories_at(snapshot, path), drives) for number, path in group.slots.items()}
+    found: dict[int, str | None] = dict.fromkeys(group.slots)
+    for path, number in sorted((path, number) for number, path in group.slots.items()):
+        if not (directories := directories_at(snapshot, path)):
+            break
+        found[number] = first_drive_below(directories, drives)
+    return found
 
 
 def switch_port_drives(group: SwitchPortBays, snapshot: Snapshot) -> dict[int, str | None]:
@@ -88,7 +101,7 @@ def switch_port_drives(group: SwitchPortBays, snapshot: Snapshot) -> dict[int, s
 
 
 def drives_in_bays(group: NvmeBays, snapshot: Snapshot, model: str, problems: list[str]) -> dict[int, str | None]:
-    """Return the drive of each bay of `group`. A bay is left out when it is not certain which drive it has."""
+    """Return the drive of each bay of `group`."""
     match group:
         case PciSlotBays():
             return pci_slot_drives(group, snapshot, model, problems)

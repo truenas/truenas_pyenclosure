@@ -44,28 +44,38 @@ def test_the_slot_with_a_drive_is_the_bay_when_two_slots_have_one_number(names: 
     assert nvme_drives(resolve(replace(snapshot, pci_slots=slots))) == nvme_drives(resolve(snapshot))
 
 
-def test_a_bay_is_not_shown_when_two_slots_with_its_number_have_a_drive() -> None:
+@pytest.mark.parametrize(("names", "drive"), [(("10", "10-1"), "nvme5n1"), (("10-1", "10"), "nvme7n1")])
+def test_the_last_slot_is_the_bay_when_two_slots_with_its_number_have_a_drive(
+    names: tuple[str, str], drive: str
+) -> None:
     snapshot = load_snapshot("f60")
-    slots = {**snapshot.pci_slots, "10": snapshot.pci_slots["5"], "10-1": snapshot.pci_slots["6"]}
-    system = resolve(replace(snapshot, pci_slots=slots))
-    assert {bay.number for bay in system.enclosures[0].bays} == set(range(1, 25)) - {10}
+    addresses = {"10": snapshot.pci_slots["5"], "10-1": snapshot.pci_slots["6"]}
+    slots = {name: address for name, address in snapshot.pci_slots.items() if name != "10"}
+    system = resolve(replace(snapshot, pci_slots={**slots, **{name: addresses[name] for name in names}}))
+    assert nvme_drives(system)[10] == drive
     assert system.problems == ("F60: the drives nvme5n1 and nvme7n1 can both be in bay 10",)
 
 
-@pytest.mark.parametrize(("name", "bays"), [("r50", (49, 50, 51)), ("r50b", (49, 50))])
-def test_an_empty_acpi_bay_does_not_hide_the_other_ones(name: str, bays: tuple[int, ...]) -> None:
+@pytest.mark.parametrize(
+    ("name", "empty", "shown"),
+    [
+        ("r50", 51, []),
+        ("r50", 49, [51]),
+        ("r50", 50, [49, 51]),
+        ("r50b", 49, []),
+        ("r50b", 50, [49]),
+    ],
+)
+def test_the_bays_after_an_empty_acpi_bay_are_shown_as_empty(name: str, empty: int, shown: list[int]) -> None:
     snapshot = load_snapshot(name)
     drives = nvme_drives(resolve(snapshot))
-    assert tuple(drives) == bays
-    for bay, drive in drives.items():
-        address = snapshot.disks[drive].split("/")[-4]
-        # An empty bay has no PCI device.
-        devices = {key: device for key, device in snapshot.pci_devices.items() if key != address}
-        disks = {key: path for key, path in snapshot.disks.items() if key != drive}
-        system = resolve(replace(snapshot, pci_devices=devices, disks=disks))
-        assert nvme_drives(system) == {other: name for other, name in drives.items() if other != bay}
-        assert [bay.number for bay in system.enclosures[0].bays if bay.side is Side.REAR] == list(bays)
-        assert system.problems == ()
+    address = snapshot.disks[drives[empty]].split("/")[-4]
+    # An empty bay has no PCI device.
+    devices = {key: device for key, device in snapshot.pci_devices.items() if key != address}
+    disks = {key: path for key, path in snapshot.disks.items() if key != drives[empty]}
+    system = resolve(replace(snapshot, pci_devices=devices, disks=disks))
+    assert nvme_drives(system) == {bay: drives[bay] for bay in shown}
+    assert [bay.number for bay in system.enclosures[0].bays if bay.side is Side.REAR] == list(drives)
 
 
 def test_the_drive_with_the_lowest_address_in_an_acpi_bay_is_used() -> None:
