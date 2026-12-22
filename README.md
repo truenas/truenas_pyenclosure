@@ -3,8 +3,6 @@
 Python library that finds the drive bays and the sensors of the enclosures of a TrueNAS system. For each bay it gives
 the drive, the status and the identify light.
 
-The library is not ready to use. It can read an SES device, but it does not know the platforms yet.
-
 ## Design
 
 A bay is one slot on one device. The entry of a platform is a list of these bays, and the shared code only follows it.
@@ -32,13 +30,11 @@ or the two nodes of an HA system. It does not support the ES24N, because that sh
 - Linux with the `ses` and `sg` drivers
 - Root, to open the devices of the enclosures and the BMC
 
-The library uses the Python standard library and [truenas_pydisk](https://github.com/truenas/truenas_pydisk). It will
-also use truenas_pyipmi when the first module that needs it is added. Neither of them is on PyPI, so install them from
-their repositories.
+The library uses the Python standard library, [truenas_pydisk](https://github.com/truenas/truenas_pydisk) and
+[truenas_pyipmi](https://github.com/truenas/truenas_pyipmi). The last two are not on PyPI, so install them from their
+repositories.
 
 ## Layout
-
-This is the planned layout. A package is added when its first module is added.
 
 | Module or package | Contents |
 |-------------------|----------|
