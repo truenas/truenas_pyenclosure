@@ -23,6 +23,9 @@ Read `README.md` first. It gives the design, the layout and the check commands.
 - Do not change the bay number or the slot number of a bay without a test on that
   hardware. The platform and QE teams test these numbers by hand, so a number that
   looks wrong is usually right.
+- When it is not certain which drive is in a bay, leave the bay out and report a problem.
+  Do not guess, because the user pulls drives by these numbers. The exception is a guess
+  that `enclosure2.query` already makes, because its answer must not change.
 - Do not let one broken enclosure hide the others. Report it as a problem in the
   result.
 - Do not write to a log. The caller decides what to log.

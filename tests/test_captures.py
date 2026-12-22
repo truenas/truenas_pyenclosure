@@ -1,34 +1,11 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
-import pytest
-
+from tests.support import read_snapshots
 from tools.scrub import scrub
 from truenas_pyenclosure.ses import Element, element_reading, reading_text, status_text, type_name
-from truenas_pyenclosure.snapshot import EnclosureDevice, Snapshot, capture_from_json, parse_capture
-
-CAPTURES = tuple(sorted((Path(__file__).parent / "captures").glob("*.json")))
-
-
-@pytest.fixture(params=CAPTURES, ids=lambda path: path.stem)
-def capture(request: pytest.FixtureRequest) -> dict[str, Any]:
-    data: dict[str, Any] = json.loads(request.param.read_text())
-    return data
-
-
-def read_snapshots(capture: dict[str, Any]) -> tuple[Snapshot, Snapshot]:
-    """Return the snapshot with the status from before and from after the answer of middleware.
-
-    The status of an element can change between the two.
-    """
-    pages = {device: pages | capture["status_after"][device] for device, pages in capture["pages"].items()}
-    before, after = (
-        parse_capture(capture_from_json(json.dumps(data))) for data in (capture, capture | {"pages": pages})
-    )
-    return before, after
+from truenas_pyenclosure.snapshot import EnclosureDevice
 
 
 def read_devices(capture: dict[str, Any]) -> dict[str, tuple[EnclosureDevice, EnclosureDevice]]:

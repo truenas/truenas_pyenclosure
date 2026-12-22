@@ -11,6 +11,9 @@ __all__ = (
     "SCSI_PROTOCOL_FCP",
     "SCSI_PROTOCOL_PCIE",
     "SCSI_PROTOCOL_SAS",
+    "SLOT_IDENTIFY",
+    "SLOT_NOT_INSTALLED",
+    "SLOT_OK",
     "STATUS_PAGE",
     "SUPPORTED_PAGES_PAGE",
     "ElementType",
@@ -29,6 +32,13 @@ CONFIGURATION_PAGE = 0x01
 STATUS_PAGE = 0x02
 DESCRIPTOR_PAGE = 0x07
 ADDITIONAL_STATUS_PAGE = 0x0A
+
+# The bit in the four status bytes of a slot that says that its light is on, as in ses_get_locate of drivers/scsi/ses.c.
+SLOT_IDENTIFY = 0x000200
+
+# The first status byte is ENCLOSURE_STATUS_OK or ENCLOSURE_STATUS_NOT_INSTALLED of include/linux/enclosure.h.
+SLOT_OK = 0x01000000
+SLOT_NOT_INSTALLED = 0x05000000
 
 
 class ElementType(IntEnum):
