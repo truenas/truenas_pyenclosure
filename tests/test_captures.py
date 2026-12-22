@@ -7,9 +7,15 @@ from typing import Any
 import pytest
 
 from tools.scrub import scrub
+from truenas_pyenclosure.ses import (
+    SesDevice,
+    element_reading,
+    parse_device,
+    reading_text,
+    status_text,
+    type_name,
+)
 
-DEVICE_SLOT_TYPES = (0x01, 0x17)
-SCSI_PROTOCOL_ATA = 0x8
 CAPTURES = tuple(sorted((Path(__file__).parent / "captures").glob("*.json")))
 
 
@@ -19,58 +25,14 @@ def capture(request: pytest.FixtureRequest) -> dict[str, Any]:
     return data
 
 
-def read_types(configuration: bytes) -> list[tuple[int, int]]:
-    """Return each element type with the number of its elements."""
-    offset, count = 8, 0
-    for _ in range(configuration[1] + 1):
-        count += configuration[offset + 2]
-        offset += configuration[offset + 3] + 4
-    return [(configuration[header], configuration[header + 1]) for header in range(offset, offset + 4 * count, 4)]
+def read_device(pages: dict[str, str]) -> SesDevice:
+    return parse_device({int(page, 16): bytes.fromhex(data) for page, data in pages.items()})
 
 
-def read_elements(configuration: bytes, status: bytes) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
-    """Return the type and the status of each element, first with and then without the overall elements."""
-    everything, elements = [], []
-    offset = 8
-    for kind, count in read_types(configuration):
-        for number in range(count + 1):
-            element = (kind, int.from_bytes(status[offset : offset + 4]))
-            everything.append(element)
-            if number:
-                elements.append(element)
-            offset += 4
-    return everything, elements
-
-
-def read_slots(pages: dict[str, str], status: bytes) -> dict[int, int]:
-    """Return the status of the bay for each slot number.
-
-    The number comes from page 0x0A. When the page marks a slot as invalid, the number is the position of the slot, as
-    in ses.c and enclosure.c of the kernel. An X20 marks each empty bay as invalid. A valid number wins over a position,
-    because an H-series HBA and one half of a V260 have both kinds and the positions repeat valid numbers.
-    """
-    everything, elements = read_elements(bytes.fromhex(pages["0x01"]), status)
-    page = bytes.fromhex(pages["0x0a"])
-    slots: dict[int, int] = {}
-    positions: dict[int, int] = {}
-    offset, end = 8, 4 + int.from_bytes(page[2:4])
-    while offset < end:
-        descriptor = page[offset : offset + page[offset + 1] + 2]
-        offset += len(descriptor)
-        if not descriptor[0] & 0x10:
-            continue
-        counts_overall = descriptor[2] & 0x03 == 1
-        kind, value = (everything if counts_overall else elements)[descriptor[3]]
-        if kind not in DEVICE_SLOT_TYPES:
-            continue
-        if descriptor[0] & 0x80:
-            positions[len(slots) + len(positions)] = value
-            continue
-        is_ata = descriptor[0] & 0x0F == SCSI_PROTOCOL_ATA
-        slot = int.from_bytes(descriptor[4:8]) if is_ata else descriptor[7]
-        assert slot not in slots
-        slots[slot] = value
-    return positions | slots
+def read_statuses(capture: dict[str, Any], device: str) -> tuple[SesDevice, SesDevice]:
+    """Return the device from before and from after the answer of middleware, because a status can change."""
+    pages = capture["pages"][device]
+    return read_device(pages), read_device(pages | capture["status_after"][device])
 
 
 def read_drives(capture: dict[str, Any], device: str) -> dict[int, set[str]]:
@@ -100,11 +62,6 @@ def test_a_capture_has_no_problems(capture: dict[str, Any]) -> None:
 
 
 def test_one_slot_number_gives_the_status_and_the_drive_of_each_bay(capture: dict[str, Any]) -> None:
-    before: dict[str, dict[int, int]] = {}
-    after: dict[str, dict[int, int]] = {}
-    for device, pages in capture["pages"].items():
-        before[device] = read_slots(pages, bytes.fromhex(pages["0x02"]))
-        after[device] = read_slots(pages, bytes.fromhex(capture["status_after"][device]["0x02"]))
     for enclosure in capture["enclosure2_query"]:
         for bay, row in enclosure["elements"]["Array Device Slot"].items():
             original = row["original"]
@@ -112,5 +69,42 @@ def test_one_slot_number_gives_the_status_and_the_drive_of_each_bay(capture: dic
                 continue
             device, slot = original["enclosure_bsg"].removeprefix("/dev/bsg/"), original["slot"]
             where = f"{enclosure['model']} bay {bay}"
-            assert row["value_raw"] in (before[device][slot], after[device][slot]), where
+            statuses = {
+                element.status
+                for state in read_statuses(capture, device)
+                for element in state.elements
+                if element.slot == slot
+            }
+            assert row["value_raw"] in statuses, where
             assert read_drives(capture, device)[slot] == ({row["dev"]} if row["dev"] else set()), where
+
+
+def test_the_slot_numbers_are_the_numbers_of_the_kernel(capture: dict[str, Any]) -> None:
+    for device, pages in capture["pages"].items():
+        numbers = [element.slot for element in read_device(pages).elements if element.slot is not None]
+        assert len(numbers) == len(set(numbers)), device
+        assert set(numbers) == set(read_drives(capture, device)), device
+
+
+def test_each_element_is_the_same_as_in_middleware(capture: dict[str, Any]) -> None:
+    for enclosure in capture["enclosure2_query"]:
+        if enclosure.get("pci") not in capture["pages"]:
+            continue
+        before, after = read_statuses(capture, enclosure["pci"])
+        assert before.identifier == enclosure["id"]
+        # INFO can be set in one read and clear in the next one. This was seen on an M40, an M60, an R10 and an R20.
+        conditions = [set(state.conditions) - {"OK", "INFO"} for state in (before, after)]
+        assert set(enclosure["status"]) - {"OK", "INFO"} in conditions
+        for name, rows in enclosure["elements"].items():
+            for key, row in rows.items():
+                where = f"{enclosure['model']} {name} {key}"
+                kind = 0x17
+                if name != "Array Device Slot":
+                    element = before.elements[int(key)]
+                    kind = element.kind
+                    assert element.number == int(key), where
+                    assert row["value_raw"] in (element.status, after.elements[int(key)].status), where
+                    assert row["descriptor"] == ("<empty>" if element.descriptor is None else element.descriptor), where
+                assert type_name(kind) == name, where
+                assert status_text(row["value_raw"]) == row["status"], where
+                assert reading_text(element_reading(kind, row["value_raw"])) == row["value"], where

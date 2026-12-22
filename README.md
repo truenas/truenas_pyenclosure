@@ -3,8 +3,7 @@
 Python library that finds the drive bays and the sensors of the enclosures of a TrueNAS system. For each bay it gives
 the drive, the status and the identify light.
 
-The library is not ready to use. This repository has only the packaging, the
-rules and the captures at this time.
+The library is not ready to use. It can read an SES device, but it does not know the platforms yet.
 
 ## Design
 
@@ -33,8 +32,9 @@ or the two nodes of an HA system. It does not support the ES24N, because that sh
 - Linux with the `ses` and `sg` drivers
 - Root, to open the devices of the enclosures and the BMC
 
-The library uses the Python standard library, truenas_pydisk and truenas_pyipmi. Each of the two is added as a
-dependency with the first module that imports it.
+The library uses the Python standard library and [truenas_pydisk](https://github.com/truenas/truenas_pydisk). It will
+also use truenas_pyipmi when the first module that needs it is added. Neither of them is on PyPI, so install them from
+their repositories.
 
 ## Layout
 
@@ -49,6 +49,29 @@ This is the planned layout. A package is added when its first module is added.
 | `truenas_pyenclosure.platforms` | One entry of data for each platform, and the quirks |
 | `truenas_pyenclosure.resolve` | Make the enclosures from a snapshot and the platform entries |
 | `truenas_pyenclosure.identify` | Turn the identify light of a bay on or off |
+
+## Read an SES device
+
+[docs/ses.md](docs/ses.md) explains what an SES device says and how to read a page by hand.
+
+```python
+import os
+
+from truenas_pyenclosure.ses import element_reading, parse_device, read_pages, reading_text, status_text, type_name
+
+fd = os.open("/dev/sg4", os.O_RDONLY | os.O_NONBLOCK)
+try:
+    device = parse_device(read_pages(fd))
+finally:
+    os.close(fd)
+
+for element in device.elements:
+    reading = element_reading(element.kind, element.status)
+    print(element.number, type_name(element.kind), element.slot, status_text(element.status), reading_text(reading))
+```
+
+`read_pages` raises `OSError` when the device does not answer. `parse_device` raises `PageError` when a page is too
+short or when two pages do not agree.
 
 ## Captures
 
@@ -92,6 +115,7 @@ platform, and the tests check each bay of each file against the answer of middle
 ## Checks
 
 ```sh
+pip install mypy pytest ruff "truenas-pydisk @ git+https://github.com/truenas/truenas_pydisk"
 ruff check
 ruff format --check
 mypy

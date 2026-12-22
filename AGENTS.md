@@ -68,7 +68,8 @@ Read `README.md` first. It gives the design, the layout and the check commands.
   specification and not from memory.
 - Keep the code that parses bytes apart from the code that talks to the device, so that
   a test can parse bytes without a device.
-- Return numbers as numbers. The caller formats them.
+- Return numbers as numbers. Keep the functions that make the text of `enclosure2.query` apart from the functions that
+  decode the numbers.
 - Check the length of each page before you parse it. An enclosure can send a page that
   is too short, or a page with more bytes than its contents.
 - Export the public names of each package from its `__init__.py`. Other projects
