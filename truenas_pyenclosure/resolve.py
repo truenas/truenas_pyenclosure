@@ -8,12 +8,13 @@ from types import MappingProxyType
 from truenas_pyenclosure.constants import SLOT_IDENTIFY, SLOT_NOT_INSTALLED, SLOT_OK
 from truenas_pyenclosure.platforms.catalog import (
     CONTROLLERS,
+    JBODS,
     PRODUCT_NAME_PREFIXES,
     PRODUCT_NAME_SUFFIXES,
-    SHELVES,
 )
 from truenas_pyenclosure.platforms.types import Controller, Order, PciSlotBays, SesBays, Side
 from truenas_pyenclosure.ses.device import SLOT_TYPES, Element
+from truenas_pyenclosure.ses.elements import element_reading, reading_text, status_text, type_name
 from truenas_pyenclosure.snapshot.parse import drives_by_device
 from truenas_pyenclosure.snapshot.types import EnclosureDevice, Snapshot
 
@@ -21,6 +22,7 @@ __all__ = (
     "NVME_CONTROLLER",
     "Bay",
     "Enclosure",
+    "Sensor",
     "SesSlot",
     "System",
     "count_bays",
@@ -33,6 +35,7 @@ __all__ = (
     "select_devices",
     "ses_bays",
     "ses_name",
+    "ses_sensors",
     "slots_by_number",
 )
 
@@ -74,11 +77,33 @@ class Bay:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Enclosure:
-    """One box with drive bays, which is the TrueNAS system itself or a shelf.
+class Sensor:
+    """One part of an enclosure that has a status and is not a bay, such as a fan or a temperature sensor.
 
-    `device` is the SES device that has bay 1. It gives the enclosure its identifier, its name and its status.
-    `elements` has the parts of that device that are not bays, such as fans and temperature sensors.
+    `kind` is the name of its type, such as `Cooling`, and `key` is different for each sensor of one kind. `name` is
+    what the enclosure calls it, or `None` when the enclosure has no text for it.
+
+    `status_text` and `reading_text` are the texts that `enclosure2.query` shows. `reading_text` is `None` when there is
+    nothing to show. `status` is the four status bytes as one number, or `None` when they do not exist.
+    """
+
+    kind: str
+    key: str
+    name: str | None
+    status: int | None
+    status_text: str
+    reading_text: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Enclosure:
+    """One box with drive bays, which is the TrueNAS system itself or a JBOD.
+
+    `identifier` is different for each enclosure of a machine. `conditions` is what the enclosure says about itself as a
+    whole, such as `OK` or `CRIT`.
+
+    `device` is the SES device that has bay 1. The identifier, the name, the conditions and the sensors come from it.
+    It is `None` when bay 1 is a PCI slot.
 
     `bay_counts` has the number of bays on each side. It also counts a bay that is not in `bays` because its device did
     not answer, and it does not count the bays that only some systems of a model have. A bay without a side is not
@@ -86,17 +111,20 @@ class Enclosure:
     """
 
     model: str
+    identifier: str
+    name: str
+    conditions: tuple[str, ...]
     is_controller: bool
     rackmount: bool
-    device: EnclosureDevice
+    device: EnclosureDevice | None
     bays: tuple[Bay, ...]
     bay_counts: Mapping[Side, int]
-    elements: tuple[Element, ...]
+    sensors: tuple[Sensor, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class System:
-    """The enclosures of one machine. The system itself is first, and the shelves come after it by their identifier.
+    """The enclosures of one machine. The system itself is first, and the JBODs come after it by their identifier.
 
     `unused_devices` has each SES device that has no bay. `problems` says what could not be read or found and why.
     """
@@ -223,6 +251,29 @@ def count_bays(groups: Iterable[SesBays | PciSlotBays]) -> Mapping[Side, int]:
     return MappingProxyType(counts)
 
 
+def ses_sensors(device: EnclosureDevice, *, shows_unnamed: bool) -> tuple[Sensor, ...]:
+    """Return the elements of `device` that `enclosure2.query` shows and that are not slots.
+
+    It does not show an element whose type has no name.
+    """
+    return tuple(
+        Sensor(
+            kind=kind,
+            key=str(element.number),
+            name=element.descriptor,
+            status=element.status,
+            status_text=status_text(element.status),
+            reading_text=reading_text(element_reading(element.kind, element.status)),
+        )
+        for element in device.ses.elements
+        # The status is "Unsupported" when the first byte is 0.
+        if element.kind not in SLOT_TYPES
+        and element.status >> 24
+        and (element.descriptor is not None or shows_unnamed)
+        and (kind := type_name(element.kind)) is not None
+    )
+
+
 def make_enclosure(
     model: str,
     groups: Sequence[SesBays | PciSlotBays],
@@ -230,32 +281,38 @@ def make_enclosure(
     problems: list[str],
     controller: Controller | None = None,
 ) -> Enclosure | None:
-    """Return the enclosure with these bays. A shelf has no `controller`.
+    """Return the enclosure with these bays. A JBOD has no `controller`.
 
-    The result is `None` without the SES device of bay 1, because nothing else identifies the enclosure.
+    The result is `None` when bay 1 is on an SES device that was not found, because nothing else identifies the
+    enclosure.
     """
     in_order = tuple(sorted(bays, key=lambda bay: bay.number))
-    first = next((bay.ses_slot for bay in in_order if bay.number in groups[0].slots), None)
-    if first is None:
-        problems.append(f"{model}: the enclosure is not shown, because the SES device of bay 1 was not found")
-        return None
-    device = first.device
-    shows_unnamed = controller is not None and controller.shows_unnamed_elements
+    device = None
+    # API users know an enclosure without an SES device by these values.
+    identifier, name = f"{model.lower()}_nvme_enclosure", f"{model} NVMe Enclosure"
+    conditions: tuple[str, ...] = ("OK",)
+    sensors: tuple[Sensor, ...] = ()
+    if isinstance(groups[0], SesBays):
+        first = next((bay.ses_slot for bay in in_order if bay.number in groups[0].slots), None)
+        if first is None:
+            problems.append(f"{model}: the enclosure is not shown, because the SES device of bay 1 was not found")
+            return None
+        device = first.device
+        identifier, name = device.ses.identifier, f"{ses_name(device)} {device.revision}"
+        conditions = device.ses.conditions
+        shows_unnamed = controller is not None and controller.shows_unnamed_elements
+        sensors = ses_sensors(device, shows_unnamed=shows_unnamed)
     return Enclosure(
         model=model,
+        identifier=identifier,
+        name=name,
+        conditions=conditions,
         is_controller=controller is not None,
         rackmount=controller is None or controller.rackmount,
         device=device,
         bays=in_order,
         bay_counts=count_bays(groups),
-        elements=tuple(
-            element
-            for element in device.ses.elements
-            # The status is "Unsupported" when the first byte is 0.
-            if element.kind not in SLOT_TYPES
-            and element.status >> 24
-            and (element.descriptor is not None or shows_unnamed)
-        ),
+        sensors=sensors,
     )
 
 
@@ -273,7 +330,7 @@ def resolve_controller(controller: Controller, model: str, snapshot: Snapshot, p
 def resolve(snapshot: Snapshot) -> System:
     """Return the enclosures of the machine from which `snapshot` was taken. This function does no I/O.
 
-    A machine whose model has no entry has no enclosures, and its shelves are not shown either. `enclosure2.query` does
+    A machine whose model has no entry has no enclosures, and its JBODs are not shown either. `enclosure2.query` does
     the same.
     """
     problems = list(snapshot.problems)
@@ -284,10 +341,10 @@ def resolve(snapshot: Snapshot) -> System:
         return System(enclosures=(), unused_devices=snapshot.devices, problems=tuple(problems))
     found = [resolve_controller(controller, model, snapshot, problems)]
     found += [
-        make_enclosure(shelf.model, (shelf.bays,), ses_bays(shelf.bays, (device,), shelf.model, problems), problems)
+        make_enclosure(jbod.model, (jbod.bays,), ses_bays(jbod.bays, (device,), jbod.model, problems), problems)
         for device in sorted(snapshot.devices, key=lambda device: device.ses.identifier)
-        for shelf in SHELVES
-        if ses_name(device) in shelf.bays.names
+        for jbod in JBODS
+        if ses_name(device) in jbod.bays.names
     ]
     enclosures = tuple(enclosure for enclosure in found if enclosure is not None)
     used = {

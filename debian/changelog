@@ -1,3 +1,11 @@
+truenas-pyenclosure (0.5.0-0~truenas+1) unstable; urgency=medium
+
+  * Give each enclosure its own identifier, name, conditions and sensors,
+    so that an enclosure does not need an SES device.
+  * Rename Shelf to Jbod and SHELVES to JBODS.
+
+ -- caleb <yocalebo@gmail.com>  Tue, 22 Dec 2026 00:00:00 +0000
+
 truenas-pyenclosure (0.4.0-0~truenas+1) unstable; urgency=medium
 
   * Add resolve, which makes the enclosures and their bays from a

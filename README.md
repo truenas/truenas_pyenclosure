@@ -55,16 +55,18 @@ from truenas_pyenclosure.snapshot import take_snapshot
 
 system = resolve(take_snapshot())
 for enclosure in system.enclosures:
-    print(enclosure.model, enclosure.device.ses.identifier)
+    print(enclosure.model, enclosure.identifier, enclosure.name)
     for bay in enclosure.bays:
         print(bay.number, bay.side, bay.drive, status_text(bay.status), bay.light_is_on)
+    for sensor in enclosure.sensors:
+        print(sensor.kind, sensor.name, sensor.status_text, sensor.reading_text)
 for problem in system.problems:
     print(problem)
 ```
 
-The system itself is the first enclosure, and the shelves come after it. A system whose model has no entry has no
-enclosures. When the library is not certain which drive is
-in a bay, it leaves the bay out and says why in `system.problems`.
+The system itself is the first enclosure, and the JBODs come after it. A system whose model has no entry has no
+enclosures. When the library is not certain which drive is in a bay, it leaves the bay out and says why in
+`system.problems`.
 
 [docs/platforms.md](docs/platforms.md) explains how the library knows where the bays are, and
 [docs/adding-a-platform.md](docs/adding-a-platform.md) has the steps to add a new enclosure.
@@ -76,7 +78,7 @@ in a bay, it leaves the bay out and says why in `system.problems`.
 | MINI | MINI-3.0-X+ |
 | R-series | R20, R20B, R40 |
 | V-series | V140, V160 |
-| Shelves | ES102 |
+| JBODs | ES102 |
 
 ## Take a snapshot
 

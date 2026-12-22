@@ -25,7 +25,7 @@ change in one entry can therefore not change a different product.
 | Word | Meaning |
 |------|---------|
 | Controller | The TrueNAS system itself, such as an M60 |
-| Shelf | A box with only drives that is connected to a controller, such as an ES102 |
+| JBOD | A box with only drives that is connected to a controller, such as an ES102. The letters stand for "just a bunch of disks". |
 | Bay | A place for one drive, with the number that the user sees |
 | Slot | The same place, with the number that the SES device or the PCI bus uses |
 | Group | All bays of an enclosure that are found in the same way, and that are on the same side |
@@ -33,7 +33,7 @@ change in one entry can therefore not change a different product.
 ## The smallest entry
 
 ```python
-ES102 = Shelf(
+ES102 = Jbod(
     model="ES102",
     bays=SesBays(names=("HGST H4102-J",), side=Side.TOP, slots=in_order(range(1, 103), first_slot=0)),
 )
@@ -57,7 +57,7 @@ could forget to change.
 | What | How |
 |------|-----|
 | Controller | The product name in DMI. `TRUENAS-M60-HA` is an M60, because the text before and after the model is removed. |
-| Shelf | The vendor and the product of its SES device. Each device with such a name is one shelf. |
+| JBOD | The vendor and the product of its SES device. Each device with such a name is one JBOD. |
 
 A controller has one more group for each different way to find its bays.
 
@@ -79,8 +79,25 @@ M50_M60 = Controller(
 )
 ```
 
-The first group must have bay 1. Its SES device gives the enclosure its identifier, its name and its sensors, because
-one enclosure can have more than one SES device and `enclosure2.query` shows only one of them.
+The first group must have bay 1, because it decides what identifies the enclosure.
+
+## What identifies an enclosure
+
+An enclosure can have more than one SES device, and `enclosure2.query` shows only one of them. This is the device that
+has bay 1. When bay 1 is a PCI slot, there is no such device, and the values are made from the model.
+
+| Field of `Enclosure` | Bay 1 is on an SES device | Bay 1 is a PCI slot |
+|----------------------|---------------------------|---------------------|
+| `identifier` | The identifier in SES page 0x01, such as `5000cca000000001` | The model in small letters, and then `_nvme_enclosure` |
+| `name` | The vendor, the product and the revision, such as `HGST H4102-J 4011` | The model, and then `NVMe Enclosure` |
+| `conditions` | The conditions in SES page 0x02, such as `INFO` and `CRIT` | `OK` |
+| `sensors` | Each element that is not a slot, such as a fan | None |
+| `device` | The SES device | `None` |
+
+middleware stores the label that the user gives to an enclosure by its identifier, so an identifier must never change.
+
+A `Sensor` has its status and its reading as text. It also has the four status bytes as a number, which is `None` for a
+sensor that does not come from an SES device.
 
 ## Bays on an SES device
 
@@ -146,10 +163,10 @@ the reason, and a drive in the wrong bay makes somebody pull the wrong drive.
 | The AHCI device of an R20 is missing | The R20 with the bays 1 to 12 | `R20: found 0 of 1 SES devices for bay 13 and 1 more` |
 | The kernel does not have a slot | The enclosure without that bay | `ES102: cannot find slot 7 on 2:0:1:0` |
 | The device of bay 1 is missing | No enclosure, because nothing identifies it | `M60: the enclosure is not shown, because the SES device of bay 1 was not found` |
-| The model has no entry | Nothing, also when a known shelf is connected | `there is no platform for the product name 'X10DRi'` |
+| The model has no entry | Nothing, also when a known JBOD is connected | `there is no platform for the product name 'X10DRi'` |
 
 The R40 is the only exception to the first rule. `enclosure2.query` shows the bays of the only expander as 1 to 24, and
 its answer must not change, so the entry has `allow_missing=True`. These bays can be wrong, and the problem is reported.
 
 One broken enclosure never hides a different one. `System.unused_devices` has each SES device that has no bay. It is the
-first place to look when a shelf is not in the result.
+first place to look when a JBOD is not in the result.

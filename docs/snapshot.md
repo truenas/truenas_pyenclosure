@@ -38,7 +38,7 @@ somebody reads this file. SES page `0x02` has the state of all lights in one com
 
 ## Example, which drive is in a slot
 
-This is slot 0 of the shelf in `tests/captures/m60.json`. The shelf has the SCSI address `0:0:24:0`.
+This is slot 0 of the JBOD in `tests/captures/m60.json`. The JBOD has the SCSI address `0:0:24:0`.
 
 1. The kernel makes a directory for each slot. Its name comes from the enclosure, so each product has different names. The
    library does not use the name. It uses the number in the `slot` file.

@@ -10,14 +10,14 @@ import pytest
 
 from tests.support import CAPTURES
 import truenas_pyenclosure
-from truenas_pyenclosure.platforms import CONTROLLERS, SHELVES, PciSlotBays, SesBays, in_order
+from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, PciSlotBays, SesBays, in_order
 
 PACKAGE = Path(truenas_pyenclosure.__file__).parent
 PLATFORMS: dict[str, tuple[SesBays | PciSlotBays, ...]] = {
     **{"/".join(controller.models): controller.bays for controller in CONTROLLERS},
-    **{shelf.model: (shelf.bays,) for shelf in SHELVES},
+    **{jbod.model: (jbod.bays,) for jbod in JBODS},
 }
-MODELS = (*(model for controller in CONTROLLERS for model in controller.models), *(shelf.model for shelf in SHELVES))
+MODELS = (*(model for controller in CONTROLLERS for model in controller.models), *(jbod.model for jbod in JBODS))
 
 
 @pytest.fixture(params=tuple(PLATFORMS.values()), ids=tuple(PLATFORMS))
@@ -58,9 +58,9 @@ def test_nobody_can_change_an_entry(groups: tuple[SesBays | PciSlotBays, ...]) -
         assert isinstance(group.slots, MappingProxyType)
 
 
-def test_each_model_and_each_shelf_has_one_entry() -> None:
+def test_each_model_and_each_jbod_has_one_entry() -> None:
     assert len(MODELS) == len(set(MODELS))
-    names = [name for shelf in SHELVES for name in shelf.bays.names]
+    names = [name for jbod in JBODS for name in jbod.bays.names]
     assert len(names) == len(set(names))
     controller_names = {
         name
@@ -109,6 +109,5 @@ def test_only_the_entries_have_the_name_of_a_model() -> None:
                 assert model.lower() not in code, f"{path}: {model}"
 
 
-def test_the_first_group_has_bay_1_and_an_ses_device(groups: tuple[SesBays | PciSlotBays, ...]) -> None:
-    assert isinstance(groups[0], SesBays)
+def test_the_first_group_has_bay_1(groups: tuple[SesBays | PciSlotBays, ...]) -> None:
     assert 1 in groups[0].slots
