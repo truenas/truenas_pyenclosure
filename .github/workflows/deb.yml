@@ -1,0 +1,42 @@
+name: deb
+
+on:
+  pull_request:
+    types:
+      - 'synchronize'
+      - 'opened'
+
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install the build dependencies
+      run: |
+        apt-get update
+        apt-get install -y --no-install-recommends build-essential debhelper dh-python \
+          pybuild-plugin-pyproject python3-all python3-setuptools
+    - name: Build the package
+      run: |
+        dpkg-buildpackage -us -uc -b
+        mv ../*.deb /tmp/
+    - name: Show the package
+      run: |
+        dpkg-deb --info /tmp/*.deb
+        dpkg-deb --contents /tmp/*.deb
+    - name: Install the package and import each module of it
+      working-directory: /
+      run: |
+        apt-get install -y --no-install-recommends /tmp/*.deb
+        python3 - <<'EOF'
+        import importlib
+        import pkgutil
+
+        import truenas_pyenclosure
+
+        assert truenas_pyenclosure.__file__.startswith("/usr/lib/python3/dist-packages/"), truenas_pyenclosure.__file__
+        for module in pkgutil.walk_packages(truenas_pyenclosure.__path__, "truenas_pyenclosure."):
+            print(importlib.import_module(module.name).__name__)
+        EOF
