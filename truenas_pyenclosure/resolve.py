@@ -2,46 +2,46 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-import re
+from fnmatch import fnmatchcase
 from types import MappingProxyType
 
 from truenas_pyenclosure.constants import SLOT_IDENTIFY, SLOT_NOT_INSTALLED, SLOT_OK
+from truenas_pyenclosure.nvme_bays import drives_in_bays
 from truenas_pyenclosure.platforms.catalog import (
     CONTROLLERS,
     JBODS,
     PRODUCT_NAME_PREFIXES,
     PRODUCT_NAME_SUFFIXES,
 )
-from truenas_pyenclosure.platforms.types import Controller, Order, PciSlotBays, SesBays, Side
+from truenas_pyenclosure.platforms.types import Controller, Jbod, NvmeBays, Order, Quirk, SesBays, Side
 from truenas_pyenclosure.ses.device import SLOT_TYPES, Element
 from truenas_pyenclosure.ses.elements import element_reading, reading_text, status_text, type_name
-from truenas_pyenclosure.snapshot.parse import drives_by_device
 from truenas_pyenclosure.snapshot.types import EnclosureDevice, Snapshot
 
 __all__ = (
-    "NVME_CONTROLLER",
     "Bay",
     "Enclosure",
     "Sensor",
     "SesSlot",
     "System",
     "count_bays",
+    "find_controller",
+    "has_name",
+    "is_unsupported",
     "make_enclosure",
     "model_name",
+    "nvme_bays",
     "order_key",
-    "pci_slot_bays",
     "resolve",
     "resolve_controller",
+    "resolve_jbods",
     "select_devices",
     "ses_bays",
     "ses_name",
     "ses_sensors",
     "slots_by_number",
+    "without_mistakes",
 )
-
-# The directory of an NVMe controller in /sys is below its PCI address. The group leaves out the function number, as in
-# the address of a PCI slot.
-NVME_CONTROLLER = re.compile(r"/([^/.]+)\.\d/nvme/nvme\d+$")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -85,6 +85,9 @@ class Sensor:
 
     `status_text` and `reading_text` are the texts that `enclosure2.query` shows. `reading_text` is `None` when there is
     nothing to show. `status` is the four status bytes as one number, or `None` when they do not exist.
+
+    `is_false_alarm` is true when the status is bad and it is known that nothing is wrong. An alert must leave it out,
+    and `enclosure2.query` shows the status without a change.
     """
 
     kind: str
@@ -93,6 +96,7 @@ class Sensor:
     status: int | None
     status_text: str
     reading_text: str | None
+    is_false_alarm: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -143,8 +147,26 @@ def model_name(product_name: str) -> str:
     return product_name
 
 
+def find_controller(model: str, version: str) -> Controller | None:
+    """Return the entry of a model. The entry for one version comes before the entry for all other versions."""
+    entries = {entry.version: entry for entry in CONTROLLERS if model in entry.models}
+    return entries.get(version) or entries.get(None)
+
+
 def ses_name(device: EnclosureDevice) -> str:
     return f"{device.vendor} {device.product}"
+
+
+def has_name(device: EnclosureDevice, names: Iterable[str]) -> bool:
+    return any(fnmatchcase(ses_name(device), name) for name in names)
+
+
+def without_mistakes(snapshot: Snapshot, quirks: Iterable[Quirk]) -> Snapshot:
+    """Return the snapshot as it would be when the hardware and the firmware did nothing wrong."""
+    for quirk in quirks:
+        if quirk.change_snapshot is not None:
+            snapshot = quirk.change_snapshot(snapshot)
+    return snapshot
 
 
 def order_key(device: EnclosureDevice, order: Order) -> tuple[str, str]:
@@ -160,7 +182,7 @@ def select_devices(
     found = [
         device
         for device in devices
-        if ses_name(device) in group.names and group.identifier in (None, device.ses.identifier)
+        if has_name(device, group.names) and group.identifier in (None, device.ses.identifier)
     ]
     bays = f"bay {min(group.slots)} and {len(group.slots) - 1} more"
     if len(found) != group.devices:
@@ -176,16 +198,22 @@ def select_devices(
     return (keys[sorted(keys)[group.position]],)
 
 
+def is_unsupported(element: Element) -> bool:
+    return element.status >> 24 == 0
+
+
 def slots_by_number(devices: Sequence[EnclosureDevice]) -> dict[int, SesSlot]:
     """Return the slot of each number.
 
     With more than one device, only a number that exactly one of them reports is in the result. A V160 has two devices
     for its rear bays. One reports the slots, and the other one has only positions with the same numbers.
+
+    A slot whose status is "Unsupported" is not in the result, because `enclosure2.query` does not show such a bay.
     """
     candidates: dict[int, list[SesSlot]] = {}
     for device in devices:
         for element in device.ses.elements:
-            if element.slot is None or element.slot not in device.drives:
+            if element.slot is None or element.slot not in device.drives or is_unsupported(element):
                 continue
             if element.slot_reported or len(devices) == 1:
                 candidates.setdefault(element.slot, []).append(SesSlot(device=device, element=element))
@@ -215,35 +243,23 @@ def ses_bays(group: SesBays, devices: Sequence[EnclosureDevice], model: str, pro
     ]
 
 
-def pci_slot_bays(group: PciSlotBays, snapshot: Snapshot) -> list[Bay]:
-    """Return the bays of `group`.
-
-    A PCI slot that does not exist is an empty bay. An M30 and an M50 without rear drives do not have the slots.
-    """
-    roots = tuple(f"{device.path}/" for device in snapshot.pci_devices.values() if device.acpi_path == group.below)
-    drives = {
-        match[1]: drive
-        for path, drive in drives_by_device(snapshot.disks).items()
-        if path.startswith(roots) and (match := NVME_CONTROLLER.search(path))
-    }
-    bays = []
-    for number, slot in group.slots.items():
-        drive = drives.get(snapshot.pci_slots.get(slot, ""))
-        bays.append(
-            Bay(
-                number=number,
-                side=group.side,
-                drive=drive,
-                status=SLOT_NOT_INSTALLED if drive is None else SLOT_OK,
-                can_identify=False,
-                light_is_on=None,
-                ses_slot=None,
-            )
+def nvme_bays(group: NvmeBays, snapshot: Snapshot, model: str, problems: list[str]) -> list[Bay]:
+    """Return the bays of `group`, which have no SES device."""
+    return [
+        Bay(
+            number=number,
+            side=group.side,
+            drive=drive,
+            status=SLOT_NOT_INSTALLED if drive is None else SLOT_OK,
+            can_identify=group.can_identify,
+            light_is_on=None,
+            ses_slot=None,
         )
-    return bays
+        for number, drive in drives_in_bays(group, snapshot, model, problems).items()
+    ]
 
 
-def count_bays(groups: Iterable[SesBays | PciSlotBays]) -> Mapping[Side, int]:
+def count_bays(groups: Iterable[SesBays | NvmeBays]) -> Mapping[Side, int]:
     counts = dict.fromkeys(Side, 0)
     for group in groups:
         if group.side is not None and (isinstance(group, SesBays) or group.counted):
@@ -251,7 +267,7 @@ def count_bays(groups: Iterable[SesBays | PciSlotBays]) -> Mapping[Side, int]:
     return MappingProxyType(counts)
 
 
-def ses_sensors(device: EnclosureDevice, *, shows_unnamed: bool) -> tuple[Sensor, ...]:
+def ses_sensors(device: EnclosureDevice, quirks: Iterable[Quirk] = (), *, shows_unnamed: bool) -> tuple[Sensor, ...]:
     """Return the elements of `device` that `enclosure2.query` shows and that are not slots.
 
     It does not show an element whose type has no name.
@@ -264,11 +280,11 @@ def ses_sensors(device: EnclosureDevice, *, shows_unnamed: bool) -> tuple[Sensor
             status=element.status,
             status_text=status_text(element.status),
             reading_text=reading_text(element_reading(element.kind, element.status)),
+            is_false_alarm=any(quirk.is_false_alarm(element) for quirk in quirks if quirk.is_false_alarm is not None),
         )
         for element in device.ses.elements
-        # The status is "Unsupported" when the first byte is 0.
         if element.kind not in SLOT_TYPES
-        and element.status >> 24
+        and not is_unsupported(element)
         and (element.descriptor is not None or shows_unnamed)
         and (kind := type_name(element.kind)) is not None
     )
@@ -276,16 +292,17 @@ def ses_sensors(device: EnclosureDevice, *, shows_unnamed: bool) -> tuple[Sensor
 
 def make_enclosure(
     model: str,
-    groups: Sequence[SesBays | PciSlotBays],
+    entry: Controller | Jbod,
     bays: Iterable[Bay],
     problems: list[str],
-    controller: Controller | None = None,
 ) -> Enclosure | None:
-    """Return the enclosure with these bays. A JBOD has no `controller`.
+    """Return the enclosure of `entry` with these bays.
 
     The result is `None` when bay 1 is on an SES device that was not found, because nothing else identifies the
     enclosure.
     """
+    controller = entry if isinstance(entry, Controller) else None
+    groups = entry.bays if isinstance(entry, Controller) else (entry.bays,)
     in_order = tuple(sorted(bays, key=lambda bay: bay.number))
     device = None
     # API users know an enclosure without an SES device by these values.
@@ -301,7 +318,7 @@ def make_enclosure(
         identifier, name = device.ses.identifier, f"{ses_name(device)} {device.revision}"
         conditions = device.ses.conditions
         shows_unnamed = controller is not None and controller.shows_unnamed_elements
-        sensors = ses_sensors(device, shows_unnamed=shows_unnamed)
+        sensors = ses_sensors(device, entry.quirks, shows_unnamed=shows_unnamed)
     return Enclosure(
         model=model,
         identifier=identifier,
@@ -318,13 +335,23 @@ def make_enclosure(
 
 def resolve_controller(controller: Controller, model: str, snapshot: Snapshot, problems: list[str]) -> Enclosure | None:
     """Return the TrueNAS system itself."""
+    snapshot = without_mistakes(snapshot, controller.quirks)
     bays: list[Bay] = []
     for group in controller.bays:
         if isinstance(group, SesBays):
             bays += ses_bays(group, select_devices(group, snapshot.devices, model, problems), model, problems)
         else:
-            bays += pci_slot_bays(group, snapshot)
-    return make_enclosure(model, controller.bays, bays, problems, controller)
+            bays += nvme_bays(group, snapshot, model, problems)
+    return make_enclosure(model, controller, bays, problems)
+
+
+def resolve_jbods(jbod: Jbod, snapshot: Snapshot, problems: list[str]) -> list[Enclosure | None]:
+    """Return each JBOD of one kind."""
+    return [
+        make_enclosure(jbod.model, jbod, ses_bays(jbod.bays, (device,), jbod.model, problems), problems)
+        for device in without_mistakes(snapshot, jbod.quirks).devices
+        if has_name(device, jbod.bays.names)
+    ]
 
 
 def resolve(snapshot: Snapshot) -> System:
@@ -335,18 +362,19 @@ def resolve(snapshot: Snapshot) -> System:
     """
     problems = list(snapshot.problems)
     model = model_name(snapshot.product_name)
-    controller = next((controller for controller in CONTROLLERS if model in controller.models), None)
+    controller = find_controller(model, snapshot.product_version)
     if controller is None:
         problems.append(f"there is no platform for the product name {snapshot.product_name!r}")
         return System(enclosures=(), unused_devices=snapshot.devices, problems=tuple(problems))
     found = [resolve_controller(controller, model, snapshot, problems)]
-    found += [
-        make_enclosure(jbod.model, (jbod.bays,), ses_bays(jbod.bays, (device,), jbod.model, problems), problems)
-        for device in sorted(snapshot.devices, key=lambda device: device.ses.identifier)
-        for jbod in JBODS
-        if ses_name(device) in jbod.bays.names
-    ]
-    enclosures = tuple(enclosure for enclosure in found if enclosure is not None)
+    for jbod in JBODS:
+        found += resolve_jbods(jbod, snapshot, problems)
+    enclosures = tuple(
+        sorted(
+            (enclosure for enclosure in found if enclosure is not None),
+            key=lambda enclosure: (not enclosure.is_controller, enclosure.identifier),
+        )
+    )
     used = {
         bay.ses_slot.device.address for enclosure in enclosures for bay in enclosure.bays if bay.ses_slot is not None
     }

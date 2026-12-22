@@ -1,11 +1,26 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum, StrEnum, auto
 from types import MappingProxyType
 
-__all__ = ("Controller", "Jbod", "Order", "PciSlotBays", "SesBays", "Side", "in_order")
+from truenas_pyenclosure.ses.device import Element
+from truenas_pyenclosure.snapshot.types import Snapshot
+
+__all__ = (
+    "AcpiBays",
+    "Controller",
+    "Jbod",
+    "NvmeBays",
+    "Order",
+    "PciSlotBays",
+    "Quirk",
+    "SesBays",
+    "Side",
+    "SwitchPortBays",
+    "in_order",
+)
 
 
 class Side(StrEnum):
@@ -36,8 +51,9 @@ def in_order(bays: range, *, first_slot: int) -> Mapping[int, int]:
 class SesBays:
     """Bays that an SES device reports. The slot number gives the drive, the status and the light of a bay.
 
-    `slots` has the slot number of each bay. `names` has each name that the device can have, as `vendor product`.
-    `identifier` is only for devices that have one name and a fixed identifier.
+    `slots` has the slot number of each bay. `names` has each name that the device can have, as `vendor product`. A `*`
+    at the end of a name stands for any text. `identifier` is only for devices that have one name and a fixed
+    identifier.
 
     `devices` is how many SES devices with such a name the system has. The bays are not used when the system has more
     or fewer, because the drives could then be in the wrong bays. When there are more than one, `order` says how these
@@ -62,37 +78,92 @@ class SesBays:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class PciSlotBays:
-    """Bays that are PCI slots. They have no SES device, so a bay is OK when it has an NVMe drive and else it is empty.
+class NvmeBays:
+    """Bays that have no SES device. A bay is OK when it has an NVMe drive, and else it is empty.
 
-    `slots` has the name of the PCI slot of each bay. `below` is the ACPI path of the PCI device to which all of these
-    bays are connected. A drive at a different place can be in a PCI slot with the same name.
+    Each kind of these bays has a class of its own, and `slots` says where each bay is. `enclosure2.query` does not show
+    if the light of such a bay is on, also when `can_identify` is true.
 
     `counted` is false when only some of the systems of a model have the bays and nothing says which ones. The bays are
     then in the result, but not in the number of bays. The same is true for bays without a `side`.
     """
 
-    slots: Mapping[int, str]
-    below: str
+    slots: Mapping[int, str | int]
     side: Side | None
+    can_identify: bool = False
     counted: bool = True
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PciSlotBays(NvmeBays):
+    """Bays that are PCI slots. `slots` has the name of the PCI slot of each bay.
+
+    `below` is the ACPI path of the PCI device to which all of these bays are connected. It is necessary when a drive at
+    a different place can be in a PCI slot with the same name.
+    """
+
+    slots: Mapping[int, str]
+    below: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AcpiBays(NvmeBays):
+    """Bays that have a name in the BIOS. `slots` has the ACPI path of each bay, and the drive is that PCI device or is
+    below it."""
+
+    slots: Mapping[int, str]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SwitchPortBays(NvmeBays):
+    """Bays that are ports of a PCIe switch. The ports are always the same, and the names of the PCI slots are not.
+
+    `switch` is the PCI vendor and the PCI device of the switch, and `below` is the ACPI path of the PCI device to which
+    the switch is connected. `slots` has the port of each bay, counted from the end. The port with the highest address
+    is -1, and the one before it is -2.
+    """
+
+    slots: Mapping[int, int]
+    below: str
+    switch: tuple[int, int]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Quirk:
+    """Something that the hardware or the firmware of a platform reports wrong, and what to do about it.
+
+    `reason` says what is wrong and on which platform and firmware it was seen.
+
+    `change_snapshot` returns the snapshot as it would be without the mistake. Only the platforms that list the quirk
+    get the changed snapshot. `is_false_alarm` says that the bad status of an element means nothing.
+    """
+
+    name: str
+    reason: str
+    change_snapshot: Callable[[Snapshot], Snapshot] | None = None
+    is_false_alarm: Callable[[Element], bool] | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Controller:
     """A TrueNAS system. The product name in DMI says which one it is.
 
-    `models` has each model that has these bays. The first group in `bays` has bay 1, and its SES device gives the
-    enclosure its identifier, its name and its sensors. When the first group is PCI slots, the identifier and the name
-    are made from the model, and the enclosure has no sensors.
+    `models` has each model that has these bays. `version` is the product version in DMI. It is only for a model whose
+    versions have different bays, and an entry without a version is for each version that has no entry.
+
+    The first group in `bays` has bay 1, and its SES device gives the enclosure its identifier, its name and its
+    sensors. When the first group has no SES device, the identifier and the name are made from the model, and the
+    enclosure has no sensors.
 
     `shows_unnamed_elements` is true when `enclosure2.query` shows the elements that have no text.
     """
 
     models: tuple[str, ...]
-    bays: tuple[SesBays | PciSlotBays, ...]
+    bays: tuple[SesBays | NvmeBays, ...]
+    version: str | None = None
     rackmount: bool = True
     shows_unnamed_elements: bool = False
+    quirks: tuple[Quirk, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -101,3 +172,4 @@ class Jbod:
 
     model: str
     bays: SesBays
+    quirks: tuple[Quirk, ...] = ()

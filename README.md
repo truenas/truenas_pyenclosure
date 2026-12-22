@@ -59,7 +59,7 @@ for enclosure in system.enclosures:
     for bay in enclosure.bays:
         print(bay.number, bay.side, bay.drive, status_text(bay.status), bay.light_is_on)
     for sensor in enclosure.sensors:
-        print(sensor.kind, sensor.name, sensor.status_text, sensor.reading_text)
+        print(sensor.kind, sensor.name, sensor.status_text, sensor.reading_text, sensor.is_false_alarm)
 for problem in system.problems:
     print(problem)
 ```
@@ -70,15 +70,19 @@ enclosures. When the library is not certain which drive is in a bay, it leaves t
 
 [docs/platforms.md](docs/platforms.md) explains how the library knows where the bays are, and
 [docs/adding-a-platform.md](docs/adding-a-platform.md) has the steps to add a new enclosure.
+[docs/quirks.md](docs/quirks.md) explains what the library does when the hardware or the firmware reports something
+wrong.
 
 | Kind | Models |
 |------|--------|
+| F-series | F60, F100, F130 |
 | H-series | H10, H20, H30 |
 | M-series | M30, M40, M50, M60 |
-| MINI | MINI-3.0-X+ |
-| R-series | R20, R20B, R40 |
-| V-series | V140, V160 |
-| JBODs | ES102 |
+| MINI | MINI-3.0-E, MINI-3.0-E+, MINI-3.0-X, MINI-3.0-X+, MINI-3.0-XL+, MINI-R |
+| R-series | R10, R20, R20A, R20B, R30, R40, R50, R50B, R50BM, R60 |
+| V-series | V140, V160, V260, V280 |
+| X-series | X10, X20 |
+| JBODs | ES12, ES24, ES24F, ES60, ES60G2, ES60G3, ES102, ES102G2 |
 
 ## Take a snapshot
 

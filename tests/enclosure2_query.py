@@ -47,8 +47,6 @@ def bay_row(bay: Bay, model: str, pci_slots: list[int]) -> dict[str, Any]:
 
 def enclosure2_entry(enclosure: Enclosure, product_name: str) -> dict[str, Any]:
     """Return the enclosure as `enclosure2.query` shows it, without the label of the user."""
-    device = enclosure.device
-    assert device is not None
     pci_slots = [bay.number for bay in enclosure.bays if bay.ses_slot is None]
     elements = {
         "Array Device Slot": {str(bay.number): bay_row(bay, enclosure.model, pci_slots) for bay in enclosure.bays}
@@ -57,25 +55,32 @@ def enclosure2_entry(enclosure: Enclosure, product_name: str) -> dict[str, Any]:
         elements.setdefault(sensor.kind, {})[sensor.key] = row(
             sensor.name, sensor.status_text, sensor.reading_text, sensor.status
         )
-    return {
+    entry = {
         "name": enclosure.name,
         "model": enclosure.model,
         "controller": enclosure.is_controller,
-        "dmi": product_name,
+        # middleware uses the identifier in place of the product name when an enclosure has no SES device.
+        "dmi": enclosure.identifier if enclosure.device is None else product_name,
         "status": list(enclosure.conditions),
         "id": enclosure.identifier,
+        "bsg": None,
+        "sg": None,
+        "rackmount": enclosure.rackmount,
+        "top_loaded": enclosure.bay_counts[Side.TOP] > 0,
+        "front_loaded": enclosure.bay_counts[Side.FRONT] > 0,
+        "front_slots": enclosure.bay_counts[Side.FRONT],
+        "rear_slots": enclosure.bay_counts[Side.REAR],
+        "internal_slots": enclosure.bay_counts[Side.INTERNAL],
+        "elements": elements,
+    }
+    if (device := enclosure.device) is None:
+        return entry
+    return entry | {
         "vendor": device.vendor,
         "product": device.product,
         "revision": device.revision,
         "bsg": f"/dev/bsg/{device.address}",
         "sg": f"/dev/{device.sg}",
         "pci": device.address,
-        "rackmount": enclosure.rackmount,
-        "top_loaded": enclosure.bay_counts[Side.TOP] > 0,
         "top_slots": enclosure.bay_counts[Side.TOP],
-        "front_loaded": enclosure.bay_counts[Side.FRONT] > 0,
-        "front_slots": enclosure.bay_counts[Side.FRONT],
-        "rear_slots": enclosure.bay_counts[Side.REAR],
-        "internal_slots": enclosure.bay_counts[Side.INTERNAL],
-        "elements": elements,
     }

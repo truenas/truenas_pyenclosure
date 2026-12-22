@@ -1,3 +1,13 @@
+truenas-pyenclosure (0.6.0-0~truenas+1) unstable; urgency=medium
+
+  * Add the F-series, the X-series, the V260, the V280, and the rest of
+    the MINI models, the R-series and the JBODs.
+  * Add quirks for the PCI slot numbers of an R60 with an older BIOS and
+    for the current sensors of the ES60G2.
+  * Leave out a bay whose slot has the status Unsupported.
+
+ -- caleb <yocalebo@gmail.com>  Tue, 22 Dec 2026 00:00:00 +0000
+
 truenas-pyenclosure (0.5.0-0~truenas+1) unstable; urgency=medium
 
   * Give each enclosure its own identifier, name, conditions and sensors,

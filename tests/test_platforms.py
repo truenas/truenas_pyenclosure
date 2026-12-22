@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import ast
 from collections import Counter
+from fnmatch import fnmatchcase
+from itertools import permutations
 import json
 from pathlib import Path
 from types import MappingProxyType
@@ -10,37 +12,44 @@ import pytest
 
 from tests.support import CAPTURES
 import truenas_pyenclosure
-from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, PciSlotBays, SesBays, in_order
+from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, NvmeBays, SesBays, in_order
+
+type Groups = tuple[SesBays | NvmeBays, ...]
 
 PACKAGE = Path(truenas_pyenclosure.__file__).parent
-PLATFORMS: dict[str, tuple[SesBays | PciSlotBays, ...]] = {
-    **{"/".join(controller.models): controller.bays for controller in CONTROLLERS},
+PLATFORMS: dict[str, Groups] = {
+    **{"/".join((*entry.models, *filter(None, (entry.version,)))): entry.bays for entry in CONTROLLERS},
     **{jbod.model: (jbod.bays,) for jbod in JBODS},
 }
 MODELS = (*(model for controller in CONTROLLERS for model in controller.models), *(jbod.model for jbod in JBODS))
+# A new model must not come into this list.
+WITHOUT_CAPTURE = frozenset(
+    ("F130", "MINI-3.0-E", "MINI-3.0-E+", "MINI-3.0-X", "MINI-3.0-XL+", "R20A", "V280", "X10")
+    + ("ES12", "ES24", "ES60", "ES60G3")
+)
 
 
 @pytest.fixture(params=tuple(PLATFORMS.values()), ids=tuple(PLATFORMS))
-def groups(request: pytest.FixtureRequest) -> tuple[SesBays | PciSlotBays, ...]:
-    bays: tuple[SesBays | PciSlotBays, ...] = request.param
+def groups(request: pytest.FixtureRequest) -> Groups:
+    bays: Groups = request.param
     return bays
 
 
-def test_each_bay_has_one_number(groups: tuple[SesBays | PciSlotBays, ...]) -> None:
+def test_each_bay_has_one_number(groups: Groups) -> None:
     numbers = [number for group in groups for number in group.slots]
     assert sorted(numbers) == list(range(1, len(numbers) + 1))
 
 
-def test_no_slot_has_two_bays(groups: tuple[SesBays | PciSlotBays, ...]) -> None:
+def test_no_slot_has_two_bays(groups: Groups) -> None:
     slots = Counter(
-        (group.names, group.identifier, group.position, slot) if isinstance(group, SesBays) else (group.below, slot)
+        (group.names, group.identifier, group.position, slot) if isinstance(group, SesBays) else (type(group), slot)
         for group in groups
         for slot in group.slots.values()
     )
     assert max(slots.values()) == 1
 
 
-def test_each_of_several_devices_has_a_position(groups: tuple[SesBays | PciSlotBays, ...]) -> None:
+def test_each_of_several_devices_has_a_position(groups: Groups) -> None:
     by_names: dict[tuple[tuple[str, ...], str | None], list[SesBays]] = {}
     for group in groups:
         if isinstance(group, SesBays):
@@ -53,28 +62,42 @@ def test_each_of_several_devices_has_a_position(groups: tuple[SesBays | PciSlotB
             assert [group.position for group in same] == list(range(len(same)))
 
 
-def test_nobody_can_change_an_entry(groups: tuple[SesBays | PciSlotBays, ...]) -> None:
+def test_nobody_can_change_an_entry(groups: Groups) -> None:
     for group in groups:
         assert isinstance(group.slots, MappingProxyType)
 
 
-def test_each_model_and_each_jbod_has_one_entry() -> None:
-    assert len(MODELS) == len(set(MODELS))
+def test_each_model_has_one_entry_for_each_version() -> None:
+    versions = [(model, entry.version) for entry in CONTROLLERS for model in entry.models]
+    assert len(versions) == len(set(versions))
+    assert {(model, None) for model, _ in versions} <= set(versions)
+    assert {jbod.model for jbod in JBODS}.isdisjoint(model for model, _ in versions)
+    assert len(JBODS) == len({jbod.model for jbod in JBODS})
+
+
+def test_no_name_is_the_name_of_two_jbods_or_of_a_jbod_and_a_controller() -> None:
     names = [name for jbod in JBODS for name in jbod.bays.names]
-    assert len(names) == len(set(names))
-    controller_names = {
+    names += {
         name
         for controller in CONTROLLERS
         for group in controller.bays
         if isinstance(group, SesBays)
         for name in group.names
     }
-    assert controller_names.isdisjoint(names)
+    for name, other in permutations(names, 2):
+        assert not fnmatchcase(name, other), f"{name} and {other}"
+
+
+def test_only_the_end_of_a_name_can_be_any_text(groups: Groups) -> None:
+    for group in groups:
+        if isinstance(group, SesBays):
+            for name in group.names:
+                assert not set("*?[]") & set(name.removesuffix("*")), name
 
 
 def test_each_model_is_in_a_capture() -> None:
     captured = {entry["model"] for path in CAPTURES for entry in json.loads(path.read_text())["enclosure2_query"]}
-    assert set(MODELS) <= captured
+    assert set(MODELS) - captured == WITHOUT_CAPTURE
 
 
 def test_the_slots_can_start_at_a_different_number() -> None:
@@ -84,7 +107,7 @@ def test_the_slots_can_start_at_a_different_number() -> None:
 def test_the_entries_have_no_code() -> None:
     allowed = (ast.Import, ast.ImportFrom, ast.Assign, ast.AnnAssign)
     for path in (PACKAGE / "platforms").glob("*.py"):
-        if path.name != "types.py":
+        if path.name not in ("types.py", "quirks.py"):
             for node in ast.parse(path.read_text()).body:
                 assert isinstance(node, allowed), f"{path.name}:{node.lineno}"
 
@@ -109,5 +132,5 @@ def test_only_the_entries_have_the_name_of_a_model() -> None:
                 assert model.lower() not in code, f"{path}: {model}"
 
 
-def test_the_first_group_has_bay_1(groups: tuple[SesBays | PciSlotBays, ...]) -> None:
+def test_the_first_group_has_bay_1(groups: Groups) -> None:
     assert 1 in groups[0].slots

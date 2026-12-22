@@ -17,7 +17,8 @@ Read `README.md` first. It gives the design, the layout and the check commands.
 - Do not write the name of a platform outside `truenas_pyenclosure/platforms` and
   `truenas_pyenclosure/identify`. If shared code needs to know something about a
   platform, add a field to the entry.
-- Keep the entries free of code. An entry has only data and the quirks that it lists.
+- Keep the entries free of code. An entry has only data and the quirks that it lists. The code of the quirks is in
+  `truenas_pyenclosure/platforms/quirks.py`.
 - Give each bay one slot number. Do not add a second number for the status, the drive
   or the light.
 - Do not change the bay number or the slot number of a bay without a test on that
