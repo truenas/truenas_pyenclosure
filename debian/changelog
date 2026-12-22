@@ -1,3 +1,10 @@
+truenas-pyenclosure (0.3.0-0~truenas+1) unstable; urgency=medium
+
+  * Add the snapshot package, which reads the enclosures, the drives and
+    the PCI slots of a machine and loads a capture of a machine.
+
+ -- caleb <yocalebo@gmail.com>  Tue, 22 Dec 2026 00:00:00 +0000
+
 truenas-pyenclosure (0.2.0-0~truenas+1) unstable; urgency=medium
 
   * Add the ses package, which reads the SES pages of an enclosure and
