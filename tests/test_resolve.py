@@ -165,8 +165,9 @@ def test_an_r40_without_expanders_is_not_shown() -> None:
 
 def test_an_r40_with_three_expanders_is_not_shown() -> None:
     snapshot = load_snapshot("r40")
-    third = tuple(replace(device, address="9:0:0:0") for device in snapshot.devices if device.address == "0:0:9:0")
-    system = resolve(replace(snapshot, devices=(*snapshot.devices, *third)))
+    first = next(device for device in snapshot.devices if device.address == "0:0:9:0")
+    third = replace(first, address="9:0:0:0", ses=replace(first.ses, identifier="5b0bd6d0000000ff"))
+    system = resolve(replace(snapshot, devices=(*snapshot.devices, third)))
     assert system.enclosures == ()
     assert system.problems[0] == "R40: found 3 of 2 SES devices for bay 1 and 23 more"
 
