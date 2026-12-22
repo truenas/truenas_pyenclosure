@@ -12,6 +12,8 @@ Read `README.md` first. It gives the design, the layout and the check commands.
 - Read the machine only in `truenas_pyenclosure/snapshot/take.py`. The code in
   `truenas_pyenclosure/resolve.py` does no I/O. The code that turns a light on or off
   is the only other code that talks to the hardware.
+- Only copy in `truenas_pyenclosure/snapshot/take.py`. Put the code that gives a meaning to the copy in
+  `truenas_pyenclosure/snapshot/parse.py`, because the captures test that code.
 - Do not write the name of a platform outside `truenas_pyenclosure/platforms` and
   `truenas_pyenclosure/identify`. If shared code needs to know something about a
   platform, add a field to the entry.

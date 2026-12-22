@@ -46,6 +46,28 @@ repositories.
 | `truenas_pyenclosure.resolve` | Make the enclosures from a snapshot and the platform entries |
 | `truenas_pyenclosure.identify` | Turn the identify light of a bay on or off |
 
+## Take a snapshot
+
+A snapshot is everything that the library knows about one machine at one moment. [docs/snapshot.md](docs/snapshot.md)
+says what is read and why, and shows how to find the drive of a slot by hand.
+
+```python
+from truenas_pyenclosure.ses import status_text
+from truenas_pyenclosure.snapshot import take_snapshot
+
+snapshot = take_snapshot()
+print(snapshot.product_name)
+for device in snapshot.devices:
+    print(device.sg, device.vendor, device.product, device.revision)
+    for element in device.ses.elements:
+        if element.slot is not None:
+            print(element.slot, status_text(element.status), device.drives.get(element.slot))
+for problem in snapshot.problems:
+    print(problem)
+```
+
+A device that cannot be read does not stop the others. `snapshot.problems` says which device it is and what happened.
+
 ## Read an SES device
 
 [docs/ses.md](docs/ses.md) explains what an SES device says and how to read a page by hand.
@@ -89,6 +111,19 @@ It sends only read commands and does not change the system. It saves:
 - the answer of `enclosure2.query`, with the status page from before and after it
 
 It prints each problem that it finds and saves the rest.
+
+The library reads a capture in the same way as it reads the machine.
+
+```python
+from pathlib import Path
+
+from truenas_pyenclosure.snapshot import capture_from_json, parse_capture
+
+snapshot = parse_capture(capture_from_json(Path("m60.json").read_text()))
+```
+
+A system that has this library can also make a file with `capture_to_json(read_capture())`. It has the same private
+values.
 
 The file has private values, so do not add it to this repository or to a public ticket. `tools/scrub.py` makes the file
 that can be public.
