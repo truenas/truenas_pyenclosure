@@ -13,12 +13,25 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        path: truenas_pyenclosure
+    - uses: actions/checkout@v4
+      with:
+        repository: truenas/truenas_pydisk
+        path: truenas_pydisk
     - name: Install the build dependencies
       run: |
         apt-get update
         apt-get install -y --no-install-recommends build-essential debhelper dh-python \
           pybuild-plugin-pyproject python3-all python3-setuptools
+    - name: Build truenas_pydisk, which the package needs
+      working-directory: truenas_pydisk
+      run: |
+        dpkg-buildpackage -us -uc -b
+        mkdir /tmp/pydisk
+        mv ../*.deb /tmp/pydisk/
     - name: Build the package
+      working-directory: truenas_pyenclosure
       run: |
         dpkg-buildpackage -us -uc -b
         mv ../*.deb /tmp/
@@ -29,7 +42,7 @@ jobs:
     - name: Install the package and import each module of it
       working-directory: /
       run: |
-        apt-get install -y --no-install-recommends /tmp/*.deb
+        apt-get install -y --no-install-recommends /tmp/pydisk/*.deb /tmp/*.deb
         python3 - <<'EOF'
         import importlib
         import pkgutil
