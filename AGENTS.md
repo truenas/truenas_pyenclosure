@@ -10,14 +10,15 @@ Read `README.md` first. It gives the design, the layout and the check commands.
 ## Design
 
 - Read the machine only in `truenas_pyenclosure/snapshot/take.py`. The code in
-  `truenas_pyenclosure/resolve.py` does no I/O. The code that turns a light on or off
+  `truenas_pyenclosure/resolve.py`, `bays.py` and `nvme_bays.py` does no I/O. The code that turns a light on or off
   is the only other code that talks to the hardware.
 - Only copy in `truenas_pyenclosure/snapshot/take.py`. Put the code that gives a meaning to the copy in
   `truenas_pyenclosure/snapshot/parse.py`, because the captures test that code.
 - Do not write the name of a platform outside `truenas_pyenclosure/platforms` and
   `truenas_pyenclosure/identify`. If shared code needs to know something about a
   platform, add a field to the entry.
-- Keep the entries free of code. An entry has only data and the quirks that it lists.
+- Keep the entries free of code. An entry has only data and the quirks that it lists. The code of the quirks is in
+  `truenas_pyenclosure/platforms/quirks.py`.
 - Give each bay one slot number. Do not add a second number for the status, the drive
   or the light.
 - Do not change the bay number or the slot number of a bay without a test on that
@@ -43,7 +44,8 @@ Read `README.md` first. It gives the design, the layout and the check commands.
 
 ## Quirks
 
-- Use a quirk only when the hardware or the firmware reports something wrong. A layout
+- Use a quirk when the hardware or the firmware reports something wrong, or when
+  `enclosure2.query` has an answer that the rest of the entry does not give. A layout
   that is different is data.
 - Give each quirk a name and a reason. The reason says what is wrong and the platform
   and firmware on which it was seen.

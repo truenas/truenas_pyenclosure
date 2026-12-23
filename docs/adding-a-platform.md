@@ -58,6 +58,9 @@ Then add it to `JBODS` or `CONTROLLERS` in `catalog.py`. Nothing else in the lib
 
 A model that has the same bays as another model needs no new entry. Add its name to `models`.
 
+[platforms.md](platforms.md) says which kind of bays to use when the drives are NVMe drives without an SES device. When
+the box reports something that is wrong, [quirks.md](quirks.md) says what to do.
+
 ## 4. Add a capture
 
 Run `tools/capture.py` on the system, and then use `tools/scrub.py` to remove the private values. The README explains
@@ -75,7 +78,8 @@ hardware before you add the file.
 | `test_each_enclosure_is_the_same_as_in_middleware` | A bay with a different drive, status, light or side than in the capture. It also runs for each other capture, so it finds a change that breaks a different product. |
 | `test_each_bay_has_one_number` | A bay that is missing or that is there two times |
 | `test_no_slot_has_two_bays` | A slot that two bays use |
-| `test_each_model_and_each_jbod_has_one_entry` | A name that is already in a different entry |
+| `test_each_model_has_one_entry_for_each_version` | A model that is already in a different entry |
+| `test_no_name_is_the_name_of_two_jbods_or_of_a_jbod_and_a_controller` | A device name that is already in a different entry |
 | `test_each_model_is_in_a_capture` | A model without a capture |
 
 ## 6. Test on the hardware

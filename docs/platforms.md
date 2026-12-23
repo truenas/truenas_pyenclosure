@@ -1,8 +1,9 @@
 # How a platform is described
 
 This page explains the entries in `truenas_pyenclosure/platforms` and how `resolve` uses them.
-[adding-a-platform.md](adding-a-platform.md) has the steps to add one, [snapshot.md](snapshot.md) explains what is read
-from a machine, and [ses.md](ses.md) explains what an SES device says.
+[adding-a-platform.md](adding-a-platform.md) has the steps to add one, [quirks.md](quirks.md) explains what happens when
+the hardware is wrong, [snapshot.md](snapshot.md) explains what is read from a machine, and [ses.md](ses.md) explains
+what an SES device says.
 
 ## The problem
 
@@ -58,6 +59,13 @@ could forget to change.
 |------|-----|
 | Controller | The product name in DMI. `TRUENAS-M60-HA` is an M60, because the text before and after the model is removed. |
 | JBOD | The vendor and the product of its SES device. Each device with such a name is one JBOD. |
+
+The name of a device can end with a `*`, which stands for any text. The ES24 has `iX 4024J*`, because middleware accepts
+each name that starts with `iX 4024J`.
+
+Most models have one entry. The MINI-3.0-X has two, because the drives are on different ports when the product version in
+DMI is `1.0`. The entry for these systems has `version="1.0"`. The other entry has no version, so it is for all other
+systems.
 
 A controller has one more group for each different way to find its bays.
 
@@ -132,41 +140,101 @@ The kernel makes an SES device for each AHCI controller, and all of them have th
 identifiers are always `3000000000000001`, `3000000000000002` and so on, so `identifier` says which one has the bays. A
 product that has no bays there does not name the device, and nothing else is necessary to ignore it.
 
-## Bays that are PCI slots
+## NVMe bays without an SES device
 
-An NVMe drive can be in a PCI slot without an SES device. `PciSlotBays` has the name of the PCI slot for each bay.
+An NVMe drive is a PCI device, and many bays for these drives have no SES device. Something else must then say where the
+bay is. There are three ways, and each one has its own class.
 
-The name of a slot is not enough. The boot drive of an M40 can be in a PCI slot with the name `0-2`, and bay 26 is also
-`0-2`. `below` is the ACPI path of the PCI device to which the bays are connected, and only a drive below that device
-counts.
+| Class | What says where the bay is | Used by |
+|-------|----------------------------|---------|
+| `PciSlotBays` | The name of the PCI slot, such as `51` | F-series, M-series, R30, R60 |
+| `AcpiBays` | The ACPI path that the BIOS gives to the bay, such as `\_SB_.PC01.BR1A.OCL0` | R50, R50B |
+| `SwitchPortBays` | The port of the PCIe switch | R50BM |
 
-A PCI slot has no status, so the bay is `OK` when it has a drive and `Not installed` when it has none.
+Use the PCI slot when the BIOS gives each bay its own slot, because this is the easiest one to read. To see what a
+system has, run these commands with a drive in one bay:
+
+```sh
+grep . /sys/bus/pci/slots/*/address
+ls -l /sys/block/nvme0n1
+cat /sys/bus/pci/devices/0000:17:00.0/firmware_node/path
+```
+
+The first one shows the PCI address of each slot. The second one shows the PCI address of the drive and of each device
+above it. The third one shows the ACPI path of one PCI device.
+
+These bays have no status, so a bay is `OK` when it has a drive and `Not installed` when it has none. `light_is_on` is
+always `None`, because `enclosure2.query` does not show if the light of such a bay is on.
+
+### A PCI slot that is not a bay
+
+The name of a slot is not always enough. The boot drive of an M40 can be in a PCI slot with the name `0-2`, and bay 26
+is also `0-2`. `below` is the ACPI path of the PCI device to which the bays are connected, and only a drive below that
+device counts.
+
+A BIOS can also give one number to two slots. The kernel then adds `-1` to the name of the second one. On an R60 with
+BIOS R19_F35, slot `9` is a network card and slot `9-1` is a bay. The slot that has an NVMe drive is the bay. When both
+have a drive, `enclosure2.query` shows the one that the kernel lists last, and the library does the same.
+
+### An ACPI path without a PCI device
+
+The BIOS has an ACPI path for each rear bay of an R50. On an R50 with three drives, the PCI device at each path is the
+drive itself, so we expect no PCI device there when the bay is empty. `enclosure2.query` looks at the paths in their order, and it stops at the first one that has no PCI device. It shows all
+bays after that one as empty, also when they have a drive. On an R50 the order is bay 51, bay 49 and bay 50. The library
+does the same.
+
+### The ports of a switch
+
+The rear bays of an R50BM are on a PCIe switch. The names of its PCI slots change when the system has one more HBA, and
+the ports do not. `slots` counts the ports from the end, so -1 is the port with the highest address. The bays are always
+on the last four ports, and there can be other ports before them.
+
+```python
+SwitchPortBays(
+    side=Side.REAR,
+    below=r"\_SB_.PC03.BR3A",
+    switch=(0x10B5, 0x9733),
+    slots=MappingProxyType({49: -4, 50: -2, 51: -3, 52: -1}),
+)
+```
+
+Bays 50 and 51 are not in the order of the ports, because the backplane connects them in this way.
 
 ## The other fields
 
 | Field | Why it exists |
 |-------|---------------|
-| `can_identify` | Some bays have no light, such as the rear bays of an R20. Only the hardware can say this. |
+| `can_identify` | Some bays have no light, such as the rear bays of an R20. Only the hardware can say this. The bays of an F-series, an R30 and an R60 have a light, but `light_is_on` is `None` there. |
 | `rackmount` | The user interface shows it. A MINI is not in a rack, except the MINI-R. |
 | `counted` | Some M40 systems have rear bays and some do not, and nothing says which ones do. The bays are shown but not counted. |
-| `shows_unnamed_elements` | `enclosure2.query` leaves out an element without a text, but not on the H-series. |
+| `shows_unnamed_slots` | `enclosure2.query` leaves out a slot without a text, but not on the H-series and the V-series. |
+| `shows_unnamed_sensors` | The same for all other elements, but only the H-series shows them. |
+| `quirks` | The hardware or the firmware reports something wrong. [quirks.md](quirks.md) explains it. |
 
 ## When something is missing
 
-When it is not certain which drive is in a bay, the bay is left out. A drive that is not shown makes somebody look for
-the reason, and a drive in the wrong bay makes somebody pull the wrong drive.
+The answer of `enclosure2.query` must not change, so the library gives the same answer as middleware also when a part of
+the system does not answer. `System.problems` says what is missing.
+
+Each SES device of a system is one part, and all of its bays without an SES device are one more part. The part that has
+bay 1 becomes the enclosure, and it gets the bays of each other part. This is what happens when a part is missing.
 
 | What happens | What the result has | Text in `System.problems` |
 |--------------|---------------------|---------------------------|
-| One of the two front devices of a V160 does not answer | No V160. The one that is left could have either half of the bays. | `V160: found 1 of 2 SES devices for bay 1 and 11 more` |
-| One of the two expanders of an R40 does not answer | The one that is left has the bays 1 to 24 | `R40: found 1 of 2 SES devices for bay 1 and 23 more` |
-| The AHCI device of an R20 is missing | The R20 with the bays 1 to 12 | `R20: found 0 of 1 SES devices for bay 13 and 1 more` |
-| The kernel does not have a slot | The enclosure without that bay | `ES102: cannot find slot 7 on 2:0:1:0` |
-| The device of bay 1 is missing | No enclosure, because nothing identifies it | `M60: the enclosure is not shown, because the SES device of bay 1 was not found` |
+| The part without bay 1 is missing, such as the AHCI device of an R20 | The R20 with the bays 1 to 12 | `R20: found 0 of 1 SES devices for bay 13 and 1 more` |
+| The part with bay 1 is missing, such as the expander of an M60 | Each part that is left is an enclosure without bays. For the M60 this is `m60_nvme_enclosure`. | `M60: no bay is shown, because bay 1 was not found` |
+| One of the two expanders of an R40 is missing | The one that is left has the bays 1 to 24 | `R40: found 1 of 2 SES devices for bay 1 and 23 more` |
+| One of the two devices of a V-series is missing | The slots of the one that is left, without their bays and drives | `V160: found 1 of 2 SES devices for bay 1 and 11 more` |
+| The kernel does not have a slot, or the slot is `Unsupported`, or it has no text | The enclosure without that bay | `ES102: cannot find slot 7 on 2:0:1:0` |
+| Two PCI slots with the number of one bay have a drive | The drive of the slot that the kernel lists last | `F60: the drives nvme5n1 and nvme7n1 can both be in bay 10` |
 | The model has no entry | Nothing, also when a known JBOD is connected | `there is no platform for the product name 'X10DRi'` |
 
-The R40 is the only exception to the first rule. `enclosure2.query` shows the bays of the only expander as 1 to 24, and
-its answer must not change, so the entry has `allow_missing=True`. These bays can be wrong, and the problem is reported.
+The R40 has `allow_missing=True` in its entry. Nothing says which expander is left, so its bays can be wrong.
 
-One broken enclosure never hides a different one. `System.unused_devices` has each SES device that has no bay. It is the
-first place to look when a JBOD is not in the result.
+When a V-series has only one of two devices, nothing says which slot is which bay. The slots are then in
+`Enclosure.sensors` with the kind `Array Device Slot`, and the key is the number of the element. They have a status, but
+no drive and no light. Such a slot can have the number 1, and then its part gets the bays of the other parts. A V160
+that has only one of its two rear devices is therefore two enclosures.
+
+One broken enclosure never hides a different one. `System.unused_devices` has each SES device that is not in the result.
+It is the first place to look when a JBOD is missing.

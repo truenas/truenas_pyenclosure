@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
@@ -9,8 +10,10 @@ import pytest
 
 from tests.enclosure2_query import enclosure2_entry
 from tests.support import load_snapshot, read_snapshots
+from truenas_pyenclosure.bays import SLOT_KIND, Sensor
+from truenas_pyenclosure.constants import ElementType
 from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, Controller, PciSlotBays, Side
-from truenas_pyenclosure.resolve import Enclosure, Sensor, model_name, resolve, resolve_controller
+from truenas_pyenclosure.resolve import Enclosure, model_name, resolve, resolve_controller
 from truenas_pyenclosure.ses import Element
 from truenas_pyenclosure.snapshot import EnclosureDevice, Snapshot
 
@@ -35,6 +38,10 @@ def change_elements(device: EnclosureDevice, edit: Callable[[Element], Element])
     return replace(device, ses=replace(device.ses, elements=tuple(edit(element) for element in device.ses.elements)))
 
 
+def change_slot(device: EnclosureDevice, slot: int, **values: Any) -> EnclosureDevice:
+    return change_elements(device, lambda element: replace(element, **values) if element.slot == slot else element)
+
+
 def drives(enclosure: Enclosure) -> dict[int, str | None]:
     return {bay.number: bay.drive for bay in enclosure.bays}
 
@@ -43,7 +50,7 @@ def device_of_bays(enclosure: Enclosure) -> dict[int, str]:
     return {bay.number: bay.ses_slot.device.address for bay in enclosure.bays if bay.ses_slot is not None}
 
 
-def test_each_enclosure_is_the_same_as_in_middleware(capture: dict[str, Any]) -> None:
+def test_each_enclosure_is_the_same_as_in_middleware(capture_path: Path, capture: dict[str, Any]) -> None:
     snapshots = read_snapshots(capture)
     systems = [resolve(snapshot) for snapshot in snapshots]
     before, after = (
@@ -62,6 +69,11 @@ def test_each_enclosure_is_the_same_as_in_middleware(capture: dict[str, Any]) ->
                 # An element can change between two reads, so take the read that agrees with middleware.
                 if first["elements"][kind][number] != row:
                     first["elements"][kind][number] = second["elements"][kind][number]
+        if capture_path.stem == "r60_old_bios":
+            # This version of TrueNAS does not know the slot numbers of this BIOS, so it shows each bay as empty.
+            for wrong, row in zip(*(entry["elements"]["Array Device Slot"].values() for entry in (answer, first))):
+                assert (wrong["dev"], wrong["status"], row["status"]) == (None, "Not installed", "OK")
+                wrong |= {key: row[key] for key in ("dev", "status", "value_raw")}
         assert first == answer
 
 
@@ -94,8 +106,8 @@ def test_the_model_is_in_the_product_name(product_name: str, model: str) -> None
 
 def test_the_bays_of_an_m60() -> None:
     system = resolve(load_snapshot("m60"))
-    m60, es102 = system.enclosures
-    assert {device.address for device in system.unused_devices} == {"0:0:24:0", "10:0:0:0", "19:0:0:0"}
+    m60, es102, es60g2 = system.enclosures
+    assert {device.address for device in system.unused_devices} == {"10:0:0:0", "19:0:0:0"}
     assert (m60.model, m60.is_controller, m60.rackmount) == ("M60", True, True)
     assert m60.bay_counts == {Side.FRONT: 24, Side.REAR: 4, Side.TOP: 0, Side.INTERNAL: 0}
     assert [bay.number for bay in m60.bays] == list(range(1, 29))
@@ -109,6 +121,7 @@ def test_the_bays_of_an_m60() -> None:
     )
     assert (rear.side, rear.ses_slot, rear.can_identify, rear.light_is_on) == (Side.REAR, None, False, None)
     assert (es102.model, es102.is_controller, len(es102.bays)) == ("ES102", False, 102)
+    assert (es60g2.model, es60g2.is_controller, len(es60g2.bays)) == ("ES60G2", False, 60)
 
 
 def test_a_light_that_is_on() -> None:
@@ -167,55 +180,132 @@ def test_an_r40_without_expanders_is_not_shown() -> None:
     assert len(system.problems) == 3
 
 
-def test_an_r40_with_three_expanders_is_not_shown() -> None:
+def test_a_third_expander_of_an_r40_is_a_second_enclosure() -> None:
     snapshot = load_snapshot("r40")
     first = next(device for device in snapshot.devices if device.address == "0:0:9:0")
     third = replace(first, address="9:0:0:0", ses=replace(first.ses, identifier="5b0bd6d0000000ff"))
     system = resolve(replace(snapshot, devices=(*snapshot.devices, third)))
-    assert system.enclosures == ()
+    r40, second = system.enclosures
+    assert device_of_bays(r40) == device_of_bays(resolve(snapshot).enclosures[0])
+    assert device_of_bays(second) == dict.fromkeys(range(1, 25), "9:0:0:0")
     assert system.problems[0] == "R40: found 3 of 2 SES devices for bay 1 and 23 more"
 
 
-def test_the_front_bays_of_a_v160_need_both_devices() -> None:
-    system = resolve(without(load_snapshot("v160"), "4:1:89:0"))
-    assert system.enclosures == ()
-    assert system.problems[0] == "V160: found 1 of 2 SES devices for bay 1 and 11 more"
-
-
-def test_no_bays_are_shown_when_two_expanders_have_one_identifier() -> None:
+def test_the_later_one_of_two_expanders_with_one_identifier_has_the_first_bays() -> None:
     snapshot = load_snapshot("r40")
     identifier = next(device.ses.identifier for device in snapshot.devices if device.address == "0:0:9:0")
-    system = resolve(
-        change(snapshot, "0:0:31:0", lambda device: replace(device, ses=replace(device.ses, identifier=identifier)))
+    snapshot = change(
+        snapshot, "0:0:31:0", lambda device: replace(device, ses=replace(device.ses, identifier=identifier))
     )
-    assert system.enclosures == ()
+    expanders = [device.address for device in snapshot.devices if device.vendor != "AHCI"]
+    system = resolve(snapshot)
+    assert device_of_bays(system.enclosures[0])[1] == expanders[-1]
     assert system.problems[0] == f"R40: the SES devices for bay 1 and 23 more have the same identifier {identifier}"
 
 
+def test_an_r40_keeps_its_first_expander_when_bay_1_is_not_shown() -> None:
+    snapshot = change(load_snapshot("r40"), "0:0:9:0", lambda device: change_slot(device, 0, status=0))
+    (r40,) = resolve(snapshot).enclosures
+    assert [bay.number for bay in r40.bays] == list(range(2, 49))
+    assert r40.device is not None
+    assert r40.device.address == "0:0:9:0"
+
+
+def test_the_slots_of_a_v160_have_no_bays_when_a_front_device_is_missing() -> None:
+    snapshot = load_snapshot("v160")
+    system = resolve(without(snapshot, "4:1:89:0"))
+    (v160,) = system.enclosures
+    assert v160.device is not None
+    assert v160.device.address != "4:1:89:0"
+    assert [bay.number for bay in v160.bays] == list(range(25, 29))
+    slots = [sensor for sensor in v160.sensors if sensor.kind == SLOT_KIND]
+    assert [int(slot.key) for slot in slots] == [
+        element.number
+        for element in v160.device.ses.elements
+        if element.kind == ElementType.ARRAY_DEVICE_SLOT and element.status >> 24
+    ]
+    assert slots != []
+    assert v160.device not in system.unused_devices
+    assert system.problems[0] == "V160: found 1 of 2 SES devices for bay 1 and 11 more"
+
+
+def test_a_v160_is_two_enclosures_when_a_rear_device_is_missing() -> None:
+    snapshot = load_snapshot("v160")
+    front, rear = resolve(without(snapshot, "3:0:0:0")).enclosures
+    assert [bay.number for bay in front.bays] == [*range(1, 11), 13, 14]
+    assert [bay.number for bay in rear.bays] == [11, 12, *range(15, 25)]
+    assert rear.device is not None
+    assert rear.device.address == "1:0:0:0"
+    assert {sensor.kind for sensor in front.sensors}.isdisjoint({SLOT_KIND})
+    assert [sensor.key for sensor in rear.sensors if sensor.kind == SLOT_KIND][-4:] == ["1", "2", "3", "4"]
+
+
+def test_each_device_of_a_v160_that_has_bays_stays_when_bay_1_is_not_shown() -> None:
+    snapshot = load_snapshot("v160")
+    (v160,) = resolve(snapshot).enclosures
+    assert v160.device is not None
+    snapshot = change(snapshot, v160.device.address, lambda device: change_slot(device, 0, status=0))
+    enclosures = resolve(snapshot).enclosures
+    addresses = [enclosure.device.address for enclosure in enclosures if enclosure.device is not None]
+    assert sorted(addresses) == sorted(set(device_of_bays(v160).values()))
+    assert [enclosure.bays for enclosure in enclosures] == [(), (), ()]
+
+
+def test_the_slots_of_a_v160_have_no_bays_when_its_hbas_have_one_identifier() -> None:
+    snapshot = load_snapshot("v160")
+    (first, second) = (device for device in snapshot.devices if device.vendor == "BROADCOM")
+    snapshot = change(
+        snapshot,
+        second.address,
+        lambda device: replace(device, ses=replace(device.ses, identifier=first.ses.identifier)),
+    )
+    enclosures = resolve(snapshot).enclosures
+    assert [[bay.number for bay in enclosure.bays] for enclosure in enclosures] == [[], list(range(25, 29))]
+
+
 def test_a_broken_controller_does_not_hide_a_jbod() -> None:
-    system = resolve(without(load_snapshot("m60"), "1:0:5:0"))
-    assert [enclosure.model for enclosure in system.enclosures] == ["ES102"]
+    snapshot = load_snapshot("m60")
+    system = resolve(without(snapshot, "1:0:5:0"))
+    m60, es102, es60g2 = system.enclosures
+    assert (es102.model, es60g2.model) == ("ES102", "ES60G2")
+    # enclosure2.query shows the part of the M60 that has no SES device, but without its bays.
+    assert (m60.identifier, m60.device, m60.bays, m60.sensors) == ("m60_nvme_enclosure", None, (), ())
+    assert (m60.is_controller, m60.rackmount, m60.bay_counts) == (True, None, {})
     assert system.problems == (
         "M60: found 0 of 1 SES devices for bay 1 and 23 more",
-        "M60: the enclosure is not shown, because the SES device of bay 1 was not found",
+        "M60: no bay is shown, because bay 1 was not found",
     )
 
 
-def test_no_bays_are_shown_when_there_is_one_expander_too_many() -> None:
+def test_a_device_that_is_one_too_many_is_a_second_enclosure() -> None:
     snapshot = load_snapshot("h30")
     second = tuple(replace(device, address="9:0:0:0") for device in snapshot.devices if device.address == "0:0:0:0")
     system = resolve(replace(snapshot, devices=(*snapshot.devices, *second)))
-    assert system.enclosures == ()
+    assert [(enclosure.model, len(enclosure.bays)) for enclosure in system.enclosures] == [("H30", 12), ("H30", 12)]
     assert system.problems[0] == "H30: found 2 of 1 SES devices for bay 1 and 11 more"
 
 
-def test_only_the_device_of_bay_1_identifies_the_enclosure() -> None:
+def test_the_other_devices_stay_without_bays_when_bay_1_is_not_found() -> None:
     system = resolve(without(load_snapshot("r20"), "0:0:12:0"))
-    assert system.enclosures == ()
+    (r20,) = system.enclosures
+    assert (r20.identifier, r20.bays, r20.rackmount) == ("3000000000000001", (), True)
+    assert (r20.bay_counts[Side.FRONT], r20.bay_counts[Side.REAR]) == (12, 2)
     assert system.problems == (
         "R20: found 0 of 1 SES devices for bay 1 and 11 more",
-        "R20: the enclosure is not shown, because the SES device of bay 1 was not found",
+        "R20: no bay is shown, because bay 1 was not found",
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "address", "is_shown"),
+    [("m60", "2:0:1:0", False), ("r40", "0:0:9:0", False), ("h30", "0:0:0:0", True), ("v160", "1:0:0:0", True)],
+)
+def test_a_slot_without_a_text_is_shown_only_on_some_platforms(name: str, address: str, is_shown: bool) -> None:
+    snapshot = load_snapshot(name)
+    before = [bay for enclosure in resolve(snapshot).enclosures for bay in enclosure.bays]
+    snapshot = change(snapshot, address, lambda device: change_slot(device, 3, descriptor=None))
+    after = [bay for enclosure in resolve(snapshot).enclosures for bay in enclosure.bays]
+    assert len(after) == len(before) - (0 if is_shown else 1)
 
 
 def test_an_enclosure_that_does_not_report_its_slot_numbers() -> None:
@@ -248,6 +338,18 @@ def test_a_missing_slot_does_not_hide_the_other_bays() -> None:
     es102 = system.enclosures[1]
     assert set(range(1, 103)) - {bay.number for bay in es102.bays} == {1, 8}
     assert system.problems == ("ES102: cannot find slot 0, 7 on 2:0:1:0",)
+
+
+def test_a_slot_that_is_unsupported_is_not_shown() -> None:
+    snapshot = change(
+        load_snapshot("m60"),
+        "2:0:1:0",
+        lambda device: change_elements(
+            device, lambda element: replace(element, status=0x00000200) if element.slot == 7 else element
+        ),
+    )
+    es102 = resolve(snapshot).enclosures[1]
+    assert set(range(1, 103)) - {bay.number for bay in es102.bays} == {8}
 
 
 def test_a_slot_that_two_devices_report_is_not_used() -> None:
@@ -295,7 +397,12 @@ def test_the_jbods_are_in_the_order_of_their_identifiers() -> None:
         for number, identifier in enumerate(("6000000000000000", "0000000000000001"))
     )
     _, *jbods = resolve(replace(snapshot, devices=(*others, *snapshot.devices))).enclosures
-    assert [jbod.identifier for jbod in jbods] == ["0000000000000001", es102.ses.identifier, "6000000000000000"]
+    assert [(jbod.model, jbod.identifier) for jbod in jbods] == [
+        ("ES102", "0000000000000001"),
+        ("ES102", es102.ses.identifier),
+        ("ES60G2", "5000cca00000000a"),
+        ("ES102", "6000000000000000"),
+    ]
 
 
 def test_an_enclosure_without_an_ses_device() -> None:
@@ -304,8 +411,7 @@ def test_an_enclosure_without_an_ses_device() -> None:
         models=("M50",), bays=(PciSlotBays(below=r"\_SB_.PC03.BR3A", side=Side.FRONT, slots=slots),)
     )
     problems: list[str] = []
-    m50 = resolve_controller(controller, "M50", load_snapshot("m50"), problems)
-    assert m50 is not None
+    (m50,) = resolve_controller(controller, "M50", load_snapshot("m50"), problems)
     assert (m50.identifier, m50.name, m50.conditions) == ("m50_nvme_enclosure", "M50 NVMe Enclosure", ("OK",))
     assert (m50.device, m50.sensors, m50.is_controller) == (None, (), True)
     assert drives(m50) == {1: "nvme1n1", 2: "nvme2n1", 3: None}
@@ -322,6 +428,7 @@ def test_the_sensors_of_an_es102() -> None:
         status=0x01042FA5,
         status_text="OK",
         reading_text="10710 RPM",
+        is_false_alarm=False,
     )
 
 
@@ -339,6 +446,28 @@ def test_an_element_whose_type_has_no_name_is_not_a_sensor() -> None:
         )
     ).enclosures[1]
     assert after.sensors == before.sensors[1:]
+
+
+@pytest.mark.parametrize("product", ["4024J", "4024Jp", "4024Js"])
+def test_the_name_of_a_jbod_can_end_with_any_text(product: str) -> None:
+    snapshot = change(load_snapshot("m60"), "2:0:1:0", lambda device: replace(device, vendor="iX", product=product))
+    es24 = resolve(snapshot).enclosures[1]
+    assert (es24.model, es24.name[: 3 + len(product)], len(es24.bays)) == ("ES24", f"iX {product}", 24)
+
+
+@pytest.mark.parametrize(
+    ("version", "identifier", "slots"),
+    [
+        ("1.0", "3000000000000002", [0, 1, 3, 4, 0, 1, 2]),
+        ("0123456789", "3000000000000001", [0, 1, 2, 3, 0, 1, 5]),
+        ("", "3000000000000001", [0, 1, 2, 3, 0, 1, 5]),
+    ],
+)
+def test_the_bays_can_depend_on_the_product_version(version: str, identifier: str, slots: list[int]) -> None:
+    snapshot = replace(load_snapshot("mini_r"), product_name="TRUENAS-MINI-3.0-X", product_version=version)
+    (mini,) = resolve(snapshot).enclosures
+    assert mini.identifier == identifier
+    assert [bay.ses_slot.element.slot for bay in mini.bays if bay.ses_slot is not None] == slots
 
 
 def test_the_problems_of_the_snapshot_are_kept() -> None:

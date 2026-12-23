@@ -9,5 +9,6 @@ __all__ = ("H_SERIES",)
 H_SERIES = Controller(
     models=("H10", "H20", "H30"),
     bays=(SesBays(names=("BROADCOM VirtualSES",), side=Side.FRONT, slots=in_order(range(1, 13), first_slot=0)),),
-    shows_unnamed_elements=True,
+    shows_unnamed_slots=True,
+    shows_unnamed_sensors=True,
 )
