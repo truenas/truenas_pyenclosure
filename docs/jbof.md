@@ -26,7 +26,8 @@ from truenas_pyenclosure.jbof import open_jbof, resolve_jbof
 from truenas_pyenclosure.snapshot import rdma_drives
 
 shelf = open_jbof(("192.0.2.1", "192.0.2.2"), "Admin", "password")
-enclosure = resolve_jbof(shelf.read(), rdma_drives(), identifier=shelf.identifier)
+capture = shelf.read()
+enclosure = resolve_jbof(capture, rdma_drives(), identifier=capture.identifier)
 for bay in enclosure.bays:
     print(bay.number, bay.drive, bay.light_is_on)
 
@@ -40,9 +41,9 @@ shelf.set_identify(7, on=True)
 | `rdma_drives()` | Reads the serial number of each NVMe drive that this system reaches through RDMA |
 | `resolve_jbof` | Puts both together. It does no I/O, so a test can use a saved copy. |
 
-`shelf.identifier` is the UUID that the JBOF reports now. It changes when somebody resets the configuration of the JBOF.
-The caller gives the identifier of the enclosure to `resolve_jbof`, so it can keep the old one and the user still sees
-the same enclosure.
+`capture.identifier` is the UUID that the JBOF reports now. It changes when somebody resets the configuration of the
+JBOF. The caller gives the identifier of the enclosure to `resolve_jbof`, so it can keep the old one and the user still
+sees the same enclosure.
 
 Open the JBOF again for each operation. The library keeps no connection and no password, so a changed password or a
 replaced controller works at once and there is nothing to close.
@@ -98,11 +99,14 @@ itself, so nothing can say if it is the right one.
 
 `open_jbof` asks both IOMs at the same time and uses the one that answers first. An IOM that is dead costs no time this
 way. All documents then come from one IOM, one after the other, because the shelf is not faster when it gets several
-requests at the same time. When this IOM fails in the middle, the library reads all documents again from the other one.
+requests at the same time. When this IOM fails or refuses the login, the library reads everything from the other
+one, also the UUID.
 
 A light is changed through the IOM that answered first. The request is sent once, because the shelf can have done it
-even when there is an error. Only when this IOM refuses the login, the request goes to the other one. An IOM that was
-replaced can have a different password.
+even when there is an error. Only when this IOM refuses the login, the request goes to the other one.
+
+We did not see two IOMs with a different password or a different UUID. We expect that it can happen when an IOM was
+replaced.
 
 ### Why few requests are important
 

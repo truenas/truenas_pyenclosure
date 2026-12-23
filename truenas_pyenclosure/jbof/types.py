@@ -13,10 +13,12 @@ __all__ = ("Product", "Shelf", "ShelfCapture")
 class ShelfCapture:
     """What a JBOF said about itself, as it was read.
 
-    Only the code of the product knows what is in `documents`, and `model` says which product it is.
+    Only the code of the product knows what is in `documents`, and `model` says which product it is. `identifier` is the
+    UUID that the JBOF reports. It changes when the configuration of the JBOF is reset.
     """
 
     model: str
+    identifier: str
     documents: Mapping[str, Any]
 
 
@@ -29,10 +31,6 @@ class Shelf(Protocol):
     @property
     def model(self) -> str:
         """The name under which we sell the JBOF."""
-
-    @property
-    def identifier(self) -> str:
-        """The UUID that the JBOF reports. It changes when the configuration of the JBOF is reset."""
 
     def read(self) -> ShelfCapture:
         """Read everything that `resolve_jbof` needs."""

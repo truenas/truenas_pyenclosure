@@ -36,7 +36,13 @@ SERIAL = "X001"
 
 
 def resolve(documents: Mapping[str, Any], drives: Mapping[str, str | None] | None = None) -> Enclosure:
-    return resolve_jbof(ShelfCapture(model="ES24N", documents=documents), drives or {}, identifier="shelf")
+    capture = ShelfCapture(model="ES24N", identifier="reported", documents=documents)
+    return resolve_jbof(capture, drives or {}, identifier="shelf")
+
+
+def make_capture(documents: Mapping[str, Any]) -> ShelfCapture:
+    """Return what `read` gives for the documents of a shelf."""
+    return ShelfCapture(model="ES24N", identifier=documents["root"]["UUID"], documents=documents)
 
 
 def find_bays(documents: Mapping[str, Any], drives: Mapping[str, str | None] | None = None) -> dict[int, Bay]:
@@ -60,10 +66,10 @@ def test_a_jbof_is_the_same_as_in_middleware(path: Path) -> None:
     del expected["label"]
     before, after = (
         jbof_entry(
-            resolve_jbof(ShelfCapture(model="ES24N", documents=documents), drives, identifier=expected["id"]),
-            documents["root"]["UUID"],
+            resolve_jbof(shelf, drives, identifier=expected["id"]),
+            shelf.identifier,
         )
-        for documents in (capture[key][expected["id"]] for key in ("jbofs", "jbofs_after"))
+        for shelf in (make_capture(capture[key][expected["id"]]) for key in ("jbofs", "jbofs_after"))
     )
     for kind, rows in expected["elements"].items():
         for key, row in rows.items():
@@ -229,9 +235,9 @@ def open_shelf(*addresses: str) -> Shelf:
 def test_a_shelf_is_opened_and_read(network: Network, documents: dict[str, Any]) -> None:
     ioms = [network.add(address) for address in (FIRST, SECOND)]
     shelf = open_shelf()
-    assert (shelf.model, shelf.identifier) == ("ES24N", documents["root"]["UUID"])
+    assert shelf.model == "ES24N"
     del documents["chassis"]
-    assert shelf.read() == ShelfCapture(model="ES24N", documents=documents)
+    assert shelf.read() == make_capture(documents)
     requests = [request for iom in ioms for request in iom.requests]
     assert {method for method, _, _ in requests} == {"GET"}
     assert [path for _, path, _ in requests if path in DOCUMENTS.values()] == list(DOCUMENTS.values())
@@ -251,6 +257,7 @@ def test_nothing_waits_for_a_dead_iom(silent: str, alive: str, network: Network)
 
 def test_the_other_iom_gives_all_documents_when_one_fails(network: Network, documents: dict[str, Any]) -> None:
     other = copy.deepcopy(documents)
+    other["root"]["UUID"] = "other"
     other["sensors"]["Members"][0]["Reading"] = 1.0
     other["drives"]["Members"][0]["LocationIndicatorActive"] = True
     first = network.add(FIRST)
@@ -258,7 +265,7 @@ def test_the_other_iom_gives_all_documents_when_one_fails(network: Network, docu
     first.answers[DOCUMENTS["thermal"]] = (500, b"")
     network.add(SECOND, other)
     del other["chassis"]
-    assert shelf.read().documents == other
+    assert shelf.read() == make_capture(other)
     network.ports.clear()
     with pytest.raises(NoAnswerError, match=f"(?s){FIRST}.*{SECOND}"):
         shelf.read()
@@ -293,12 +300,14 @@ def test_a_dead_shelf_and_a_wrong_password_are_different_errors(network: Network
         shelf.set_identify(7, on=True)
 
 
-def test_the_other_iom_is_used_when_the_first_one_has_another_password(network: Network) -> None:
-    replaced = network.add(FIRST)
+def test_nothing_comes_from_an_iom_that_refuses_the_login(network: Network, documents: dict[str, Any]) -> None:
+    replaced = network.add(FIRST, documents | {"root": documents["root"] | {"UUID": "replaced"}})
     replaced.password = "factory"
     shelf = open_shelf(FIRST, SECOND)
     iom = network.add(SECOND)
-    assert len(shelf.read().documents) == 1 + len(DOCUMENTS)
+    del documents["chassis"]
+    assert shelf.read() == make_capture(documents)
+    assert [path for _, path, _ in iom.requests] == [ROOT, *DOCUMENTS.values()]
     iom.requests.clear()
     shelf.set_identify(7, on=True)
     assert iom.requests == [("POST", f"{CHASSIS}/Drives/7", {"LocationIndicatorActive": True})]

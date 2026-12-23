@@ -39,12 +39,12 @@ OTHER_ADDRESS = "192.0.2.9"
 class OtherShelf:
     """A JBOF that has one address, two bays on its top and no Redfish."""
 
-    identifier: str = "other"
     model: str = "OTHER"
     lights: dict[int, bool] = field(default_factory=dict)
 
     def read(self) -> ShelfCapture:
-        return ShelfCapture(model=self.model, documents={"bays": "S1 S2", "lights": dict(self.lights)})
+        documents = {"bays": "S1 S2", "lights": dict(self.lights)}
+        return ShelfCapture(model=self.model, identifier="other", documents=documents)
 
     def set_identify(self, bay: int, *, on: bool) -> None:
         self.lights[bay] = on
@@ -96,13 +96,14 @@ def test_a_jbof_without_redfish_can_be_added(network: Network) -> None:
     """This test fails when the shared code expects something that only the first product has."""
     shelf = open_jbof((OTHER_ADDRESS,), USER, PASSWORD)
     shelf.set_identify(2, on=True)
-    enclosure = resolve_jbof(shelf.read(), {"S2": "nvme2n1"}, identifier="stored")
-    assert (enclosure.model, enclosure.identifier, shelf.identifier) == ("OTHER", "stored", "other")
+    capture = shelf.read()
+    enclosure = resolve_jbof(capture, {"S2": "nvme2n1"}, identifier="stored")
+    assert (enclosure.model, enclosure.identifier, capture.identifier) == ("OTHER", "stored", "other")
     assert [(bay.number, bay.drive, bay.light_is_on) for bay in enclosure.bays] == [
         (1, None, False),
         (2, "nvme2n1", True),
     ]
-    entry = jbof_entry(enclosure, shelf.identifier)
+    entry = jbof_entry(enclosure, capture.identifier)
     assert (entry["id"], entry["dmi"], entry["top_loaded"], entry["front_slots"]) == ("stored", "other", True, 0)
 
 
@@ -137,7 +138,7 @@ def test_each_error_of_a_jbof_has_a_place_in_the_order() -> None:
 
 def test_a_document_of_a_product_that_is_broken_is_an_error() -> None:
     with pytest.raises(BadAnswerError, match="OTHER stored: .*lights"):
-        resolve_jbof(ShelfCapture(model="OTHER", documents={"bays": "S1"}), {}, identifier="stored")
+        resolve_jbof(ShelfCapture(model="OTHER", identifier="other", documents={"bays": "S1"}), {}, identifier="stored")
 
 
 def test_each_product_is_in_a_capture() -> None:

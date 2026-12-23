@@ -49,26 +49,28 @@ class Es24nShelf:
     root: Mapping[str, Any]
     model: str = MODEL
 
-    @property
-    def identifier(self) -> str:
-        return str(self.root["UUID"])
-
     def read(self) -> ShelfCapture:
         """Read all documents from one IOM. The other one is only asked when the first one does not give all of them.
+
+        The UUID must come from the same IOM as the rest, so that it does not depend on which IOM answered first. We
+        expect that an IOM that was replaced can have a different UUID.
 
         The documents are read one after the other, because the shelf is not faster when it gets several requests at the
         same time.
         """
         errors = []
         for client in self.clients:
-            documents = {"root": self.root}
             try:
+                root = self.root if client is self.clients[0] else read_root(client)
+                documents = {"root": root}
                 for name, path in DOCUMENTS.items():
                     documents[name] = client.get(path)
             except JbofError as error:
                 errors.append(error)
             else:
-                return ShelfCapture(model=self.model, documents=MappingProxyType(documents))
+                return ShelfCapture(
+                    model=self.model, identifier=str(root["UUID"]), documents=MappingProxyType(documents)
+                )
         raise join_errors(errors)
 
     def post(self, path: str, values: Mapping[str, Any]) -> None:

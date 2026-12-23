@@ -115,7 +115,8 @@ from truenas_pyenclosure.jbof import open_jbof, resolve_jbof
 from truenas_pyenclosure.snapshot import rdma_drives
 
 shelf = open_jbof(("192.0.2.1", "192.0.2.2"), "Admin", "password")
-enclosure = resolve_jbof(shelf.read(), rdma_drives(), identifier=shelf.identifier)
+capture = shelf.read()
+enclosure = resolve_jbof(capture, rdma_drives(), identifier=capture.identifier)
 shelf.set_identify(7, on=True)
 ```
 
