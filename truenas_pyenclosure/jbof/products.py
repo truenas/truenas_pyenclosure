@@ -13,10 +13,10 @@ PRODUCTS = (ES24N,)
 
 
 def open_jbof(addresses: Sequence[str], user: str, password: str) -> Shelf:
-    """Find out which JBOF is at `addresses` and log in to it.
+    """Find out which JBOF is at `addresses`.
 
     A JBOF has an address for each of its controllers, and one that answers is enough. Open the JBOF again for each
-    operation. There is nothing to close.
+    operation. There is nothing to close. A wrong password can also be found only by the first request after this one.
     """
     errors = []
     for product in PRODUCTS:

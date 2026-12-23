@@ -14,6 +14,7 @@ __all__ = (
     "BAYS",
     "HEALTH_TEXTS",
     "MODEL",
+    "PRODUCT",
     "VENDOR_MODEL",
     "fan_text",
     "is_es24n",
@@ -29,6 +30,8 @@ __all__ = (
 
 MODEL = "ES24N"
 BAYS = 24
+# The name of the product in the first document of the shelf, and a part of the model in the document of its chassis
+PRODUCT = "ves-vds2249r-RFlex"
 VENDOR_MODEL = "vds2249r2"
 # The words that `enclosure2.query` uses for the health of a part. They are the words of SES.
 HEALTH_TEXTS = MappingProxyType({"OK": "OK", "Warning": "Noncritical", "Critical": "Critical"})

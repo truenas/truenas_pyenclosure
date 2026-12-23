@@ -27,6 +27,7 @@ from truenas_pyenclosure.errors import (
     join_errors,
 )
 from truenas_pyenclosure.jbof import PRODUCTS, Product, ShelfCapture, open_jbof, products, resolve_jbof
+from truenas_pyenclosure.jbof.es24n.shelf import ROOT
 from truenas_pyenclosure.platforms import Side
 from truenas_pyenclosure.resolve import Enclosure
 
@@ -113,8 +114,8 @@ def test_the_first_product_still_works_with_a_second_one(network: Network) -> No
 
 
 def test_the_error_of_the_right_product_is_the_one_that_is_raised(network: Network) -> None:
-    network.add(FIRST)
-    with pytest.raises(LoginError):
+    network.add(FIRST).documents[ROOT] = {"Product": "New name"}
+    with pytest.raises(LoginError, match=FIRST):
         open_jbof((FIRST,), USER, "wrong")
     with pytest.raises(LoginError, match="the other shelf"):
         open_jbof((OTHER_ADDRESS,), USER, "wrong")

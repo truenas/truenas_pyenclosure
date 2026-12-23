@@ -27,6 +27,7 @@ from truenas_pyenclosure.jbof import Shelf, ShelfCapture, open_jbof, resolve_jbo
 from truenas_pyenclosure.jbof.es24n import shelf as es24n
 from truenas_pyenclosure.jbof.es24n.resolve import is_es24n
 from truenas_pyenclosure.jbof.es24n.shelf import CHASSIS, DOCUMENTS, ROOT
+from truenas_pyenclosure.redfish import RedfishClient
 from truenas_pyenclosure.resolve import Enclosure
 from truenas_pyenclosure.snapshot import capture_from_json
 from truenas_pyenclosure.snapshot.parse import parse_rdma_drives
@@ -229,6 +230,7 @@ def test_a_shelf_is_opened_and_read(network: Network, documents: dict[str, Any])
     ioms = [network.add(address) for address in (FIRST, SECOND)]
     shelf = open_shelf()
     assert (shelf.model, shelf.identifier) == ("ES24N", documents["root"]["UUID"])
+    del documents["chassis"]
     assert shelf.read() == ShelfCapture(model="ES24N", documents=documents)
     requests = [request for iom in ioms for request in iom.requests]
     assert {method for method, _, _ in requests} == {"GET"}
@@ -244,7 +246,7 @@ def test_nothing_waits_for_a_dead_iom(silent: str, alive: str, network: Network)
     shelf.read()
     shelf.set_identify(7, on=True)
     assert time.monotonic() - start < SILENCE
-    assert len(iom.requests) == 2 + len(DOCUMENTS) + 1
+    assert len(iom.requests) == 1 + len(DOCUMENTS) + 1
 
 
 def test_the_other_iom_gives_all_documents_when_one_fails(network: Network, documents: dict[str, Any]) -> None:
@@ -255,6 +257,7 @@ def test_the_other_iom_gives_all_documents_when_one_fails(network: Network, docu
     shelf = open_shelf(FIRST, SECOND)
     first.answers[DOCUMENTS["thermal"]] = (500, b"")
     network.add(SECOND, other)
+    del other["chassis"]
     assert shelf.read().documents == other
     network.ports.clear()
     with pytest.raises(NoAnswerError, match=f"(?s){FIRST}.*{SECOND}"):
@@ -283,11 +286,26 @@ def test_a_dead_shelf_and_a_wrong_password_are_different_errors(network: Network
     with pytest.raises(NoAnswerError, match=f"(?s){FIRST}.*{SECOND}|{SECOND}.*{FIRST}"):
         open_shelf()
     network.add(SECOND).password = "changed"
+    shelf = open_shelf(SECOND)
     with pytest.raises(LoginError):
-        open_shelf()
+        shelf.read()
+    with pytest.raises(LoginError):
+        shelf.set_identify(7, on=True)
+
+
+def test_the_other_iom_is_used_when_the_first_one_has_another_password(network: Network) -> None:
+    replaced = network.add(FIRST)
+    replaced.password = "factory"
+    shelf = open_shelf(FIRST, SECOND)
+    iom = network.add(SECOND)
+    assert len(shelf.read().documents) == 1 + len(DOCUMENTS)
+    iom.requests.clear()
+    shelf.set_identify(7, on=True)
+    assert iom.requests == [("POST", f"{CHASSIS}/Drives/7", {"LocationIndicatorActive": True})]
 
 
 def test_another_device_is_not_an_es24n(network: Network, documents: dict[str, Any]) -> None:
+    del documents["root"]["Product"]
     for known in ({}, {"root": documents["root"]}):
         network.add(FIRST, known)
         with pytest.raises(UnknownJbofError, match="not an ES24N"):
@@ -297,6 +315,28 @@ def test_another_device_is_not_an_es24n(network: Network, documents: dict[str, A
         open_shelf(FIRST)
 
 
+@pytest.mark.parametrize("product", ("New name", None))
+def test_a_shelf_with_a_new_product_name_is_known_by_its_model(
+    product: str | None, network: Network, documents: dict[str, Any]
+) -> None:
+    documents["root"]["Product"] = product
+    iom = network.add(FIRST, documents)
+    assert open_shelf(FIRST).model == "ES24N"
+    assert [path for _, path, _ in iom.requests] == [ROOT, CHASSIS]
+    iom.password = "changed"
+    with pytest.raises(LoginError):
+        open_shelf(FIRST)
+
+
+@pytest.mark.parametrize("path", JBOF_CAPTURES, ids=lambda path: path.stem)
+def test_a_shelf_with_the_known_product_name_is_opened_with_one_request(path: Path, network: Network) -> None:
+    documents = read_documents(path.stem)
+    assert is_es24n(documents["chassis"])
+    iom = network.add(FIRST, documents)
+    open_shelf(FIRST)
+    assert iom.requests == [("GET", ROOT, None)]
+
+
 def test_a_shelf_without_an_identifier_is_an_error(network: Network, documents: dict[str, Any]) -> None:
     del documents["root"]["UUID"]
     network.add(FIRST, documents)
@@ -304,7 +344,7 @@ def test_a_shelf_without_an_identifier_is_an_error(network: Network, documents: 
         open_shelf(FIRST)
 
 
-def fail(chassis: Mapping[str, Any]) -> bool:
+def fail(client: RedfishClient) -> dict[str, Any]:
     raise RuntimeError("a bug")
 
 
@@ -316,16 +356,10 @@ def open_and_save_error(errors: list[str]) -> None:
 
 
 def test_a_bug_does_not_stop_the_caller_forever(network: Network, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(es24n, "is_es24n", fail)
+    monkeypatch.setattr(es24n, "read_root", fail)
     network.add(FIRST)
     errors: list[str] = []
     thread = Thread(target=open_and_save_error, args=(errors,), daemon=True)
     thread.start()
     thread.join(SILENCE)
     assert errors == ["a bug"]
-
-
-def test_the_root_needs_no_login_and_is_read_first(network: Network) -> None:
-    iom = network.add(FIRST)
-    open_shelf(FIRST)
-    assert [path for _, path, _ in iom.requests] == [ROOT, CHASSIS]

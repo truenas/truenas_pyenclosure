@@ -35,7 +35,7 @@ shelf.set_identify(7, on=True)
 
 | Step | What it does |
 |------|--------------|
-| `open_jbof` | Finds out which product is at the addresses and checks the login |
+| `open_jbof` | Finds out which product is at the addresses |
 | `shelf.read()` | Copies what the JBOF says about itself. It does not know what it means. |
 | `rdma_drives()` | Reads the serial number of each NVMe drive that this system reaches through RDMA |
 | `resolve_jbof` | Puts both together. It does no I/O, so a test can use a saved copy. |
@@ -54,7 +54,7 @@ Each error of a JBOF is a `JbofError`. `rdma_drives` raises `OSError` when it ca
 | Error | What happened |
 |-------|---------------|
 | `NoAnswerError` | Nothing answers at any of the addresses |
-| `LoginError` | The user name or the password is wrong |
+| `LoginError` | The user name or the password is wrong. An ES24N needs no login to say what it is, so this can come from the first request after `open_jbof`. |
 | `RequestRefusedError` | The JBOF answered that it did not do what it was asked |
 | `NotFoundError` | The JBOF does not have the part that the request is about, such as a bay 99. It is also a `RequestRefusedError`. |
 | `BadAnswerError` | The JBOF sent something that the library does not understand |
@@ -78,8 +78,8 @@ kinds of requests. GET reads a document and POST changes one.
 
 | Document | What it says |
 |----------|--------------|
-| `/redfish/v1` | The UUID of the shelf. It needs no login. |
-| `/redfish/v1/Chassis/2U24` | The model |
+| `/redfish/v1` | The UUID of the shelf and the name of the product. It needs no login. |
+| `/redfish/v1/Chassis/2U24` | The model. It is only read when the name of the product is not `ves-vds2249r-RFlex`. |
 | `/redfish/v1/Chassis/2U24/Drives` | Each bay, with its light and the serial number of its drive |
 | `/redfish/v1/Chassis/2U24/PowerSubsystem` | The power supplies |
 | `/redfish/v1/Chassis/2U24/Sensors` | The temperatures and the voltages |
@@ -100,7 +100,15 @@ itself, so nothing can say if it is the right one.
 way. All documents then come from one IOM, one after the other, because the shelf is not faster when it gets several
 requests at the same time. When this IOM fails in the middle, the library reads all documents again from the other one.
 
-A light is only changed through the IOM that answered first, and the request is sent once.
+A light is changed through the IOM that answered first. The request is sent once, because the shelf can have done it
+even when there is an error. Only when this IOM refuses the login, the request goes to the other one. An IOM that was
+replaced can have a different password.
+
+### Why few requests are important
+
+The shelf closes the connection after each answer. Making a new connection is most of the time of a request, because the
+shelf is slow at the encryption. Do not add a request to `open_jbof` or `read` when a document that is already read has
+the same information.
 
 ### Example, which drive is in bay 7
 
