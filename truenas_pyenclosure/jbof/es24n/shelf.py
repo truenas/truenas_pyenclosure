@@ -1,38 +1,56 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from queue import SimpleQueue
 from threading import Thread
 from types import MappingProxyType
 from typing import Any
 
-from truenas_pyenclosure.errors import (
-    BadAnswerError,
-    JbofError,
-    LoginError,
-    NotFoundError,
-    UnknownJbofError,
-    join_errors,
+from truenas_pyenclosure.errors import BadAnswerError, JbofError, LoginError, join_errors
+from truenas_pyenclosure.jbof.es24n.documents import (
+    DOCUMENTS,
+    bay_path,
+    card_path,
+    port_path,
+    read_drive_names,
+    read_management_addresses,
+    read_ports,
+    read_root,
 )
-from truenas_pyenclosure.jbof.es24n.resolve import MODEL, PRODUCT, is_es24n
-from truenas_pyenclosure.jbof.types import ShelfCapture
+from truenas_pyenclosure.jbof.es24n.resolve import MODEL
+from truenas_pyenclosure.jbof.types import Port, ShelfCapture, Workaround
 from truenas_pyenclosure.redfish import RedfishClient
 
-__all__ = ("Answer", "CHASSIS", "DOCUMENTS", "Es24nShelf", "ROOT", "ask_iom", "open_es24n", "read_root")
+__all__ = (
+    "Answer",
+    "CARD_TIMEOUT",
+    "DRIVE_TIMEOUT",
+    "Es24nShelf",
+    "IOMS",
+    "WORKAROUNDS",
+    "ask_iom",
+    "open_es24n",
+)
 
 # The client of an IOM with what `read_root` returned for it, or the reason why it did not work
 Answer = tuple[RedfishClient, dict[str, Any]] | Exception
 
-ROOT = "/redfish/v1"
-CHASSIS = f"{ROOT}/Chassis/2U24"
-# The parts of the shelf that change. `$expand` puts all members of a list into one answer.
-DOCUMENTS = MappingProxyType(
+IOMS = ("IOM1", "IOM2")
+# The number of seconds to wait for a request that the shelf only answers when the work is done
+CARD_TIMEOUT = 90
+DRIVE_TIMEOUT = 60
+WORKAROUNDS = MappingProxyType(
     {
-        "drives": f"{CHASSIS}/Drives?$expand=*",
-        "power": f"{CHASSIS}/PowerSubsystem?$expand=*($levels=2)",
-        "sensors": f"{CHASSIS}/Sensors?$expand=*",
-        "thermal": f"{CHASSIS}/ThermalSubsystem?$expand=*($levels=2)",
+        Workaround.RESTART_DATA_PATH: (
+            "On some ES24N shelves no port answers after the ports got their addresses. A restart of the network cards "
+            "in both IOMs helps. See NAS-141173."
+        ),
+        Workaround.POWER_CYCLE_MISSING_DRIVES: (
+            "Some ES24N shelves do not offer all of their drives on the network after they were connected. A drive is "
+            "offered again after its power was off and on. See NAS-141173."
+        ),
     }
 )
 
@@ -48,32 +66,21 @@ class Es24nShelf:
     clients: tuple[RedfishClient, ...]
     root: Mapping[str, Any]
     model: str = MODEL
+    workarounds: Mapping[Workaround, str] = WORKAROUNDS
 
-    def read(self) -> ShelfCapture:
-        """Read all documents from one IOM. The other one is only asked when the first one does not give all of them.
-
-        The UUID must come from the same IOM as the rest, so that it does not depend on which IOM answered first. We
-        expect that an IOM that was replaced can have a different UUID.
-
-        The documents are read one after the other, because the shelf is not faster when it gets several requests at the
-        same time.
-        """
-        errors = []
+    def ask[T](self, read: Callable[[RedfishClient], T]) -> T:
+        """Return what `read` returns for one IOM. The other one is only asked when the first one fails."""
+        errors: list[JbofError] = []
         for client in self.clients:
             try:
-                root = self.root if client is self.clients[0] else read_root(client)
-                documents = {"root": root}
-                for name, path in DOCUMENTS.items():
-                    documents[name] = client.get(path)
+                return read(client)
             except JbofError as error:
                 errors.append(error)
-            else:
-                return ShelfCapture(
-                    model=self.model, identifier=str(root["UUID"]), documents=MappingProxyType(documents)
-                )
+            except (AttributeError, KeyError, TypeError) as error:
+                errors.append(BadAnswerError(f"{client.address}: cannot understand a document: {error!r}"))
         raise join_errors(errors)
 
-    def post(self, path: str, values: Mapping[str, Any]) -> None:
+    def post(self, path: str, values: Mapping[str, Any], timeout: float | None = None) -> None:
         """Send values to the IOM that answered first.
 
         The other IOM only gets them when the first one refuses the login, because the first one then did nothing. After
@@ -82,32 +89,82 @@ class Es24nShelf:
         errors = []
         for client in self.clients:
             try:
-                client.post(path, values)
+                client.post(path, values, timeout)
                 return
             except LoginError as error:
                 errors.append(error)
         raise join_errors(errors)
 
+    def read_capture(self, client: RedfishClient) -> ShelfCapture:
+        """Read all documents from one IOM.
+
+        The UUID must come from the same IOM as the rest, so that it does not depend on which IOM answered first. We
+        expect that an IOM that was replaced can have a different UUID.
+
+        The documents are read one after the other, because the shelf is not faster when it gets several requests at the
+        same time.
+        """
+        root = self.root if client is self.clients[0] else read_root(client)
+        documents = {"root": root}
+        for name, path in DOCUMENTS.items():
+            documents[name] = client.get(path)
+        return ShelfCapture(model=self.model, identifier=str(root["UUID"]), documents=MappingProxyType(documents))
+
+    def read(self) -> ShelfCapture:
+        return self.ask(self.read_capture)
+
     def set_identify(self, bay: int, *, on: bool) -> None:
-        self.post(f"{CHASSIS}/Drives/{bay}", {"LocationIndicatorActive": on})
+        self.post(bay_path(bay), {"LocationIndicatorActive": on})
 
+    def management_addresses(self) -> tuple[str, ...]:
+        return self.ask(read_management_addresses)
 
-def read_root(client: RedfishClient) -> dict[str, Any]:
-    """Return the first document of an ES24N. It has the UUID and needs no login.
+    def ports(self) -> tuple[Port, ...]:
+        return self.ask(read_ports)
 
-    The model is only read when the product has a name that is not known. Each request takes long, because the shelf
-    needs most of the time to make the connection.
-    """
-    try:
-        root = client.get(ROOT)
-        chassis = None if root.get("Product") == PRODUCT else client.get(CHASSIS)
-    except NotFoundError as error:
-        raise UnknownJbofError(f"{client.address}: this is not an {MODEL}") from error
-    if chassis is not None and not is_es24n(chassis):
-        raise UnknownJbofError(f"{client.address}: this is not an {MODEL} but a {chassis.get('Model')!r}")
-    if not root.get("UUID"):
-        raise BadAnswerError(f"{client.address}: the shelf has no UUID")
-    return root
+    def write_port(self, name: str, address: str, netmask: str, mtu: int, *, dhcp: bool) -> None:
+        self.post(
+            port_path(name),
+            {
+                "DHCPv4": {"DHCPEnabled": dhcp},
+                "IPv4StaticAddresses": [{"Address": address, "Gateway": "0.0.0.0", "SubnetMask": netmask}],
+                "MTUSize": mtu,
+                "InterfaceEnabled": True,
+            },
+        )
+
+    def set_port(self, name: str, *, address: str, netmask: str, mtu: int) -> None:
+        self.write_port(name, address, netmask, mtu, dhcp=False)
+
+    def reset_port(self, name: str) -> None:
+        self.write_port(name, "0.0.0.0", "255.255.255.0", 1500, dhcp=True)
+
+    def restart_data_path(self) -> None:
+        """Restart the network cards of both IOMs at the same time."""
+        with ThreadPoolExecutor(len(IOMS)) as pool:
+            restarts = [
+                pool.submit(
+                    self.post,
+                    f"{card_path(iom)}/Actions/Oem/VikingEnterpriseSolutions.Reset",
+                    {"ResetType": "GracefulRestart"},
+                    CARD_TIMEOUT,
+                )
+                for iom in IOMS
+            ]
+        errors = []
+        for restart in restarts:
+            try:
+                restart.result()
+            except JbofError as error:
+                errors.append(error)
+        if errors:
+            raise join_errors(errors)
+
+    def drive_names(self) -> dict[int, str]:
+        return self.ask(read_drive_names)
+
+    def set_drive_power(self, bay: int, *, on: bool) -> None:
+        self.post(f"{bay_path(bay)}/Actions/Drive.Reset", {"ResetType": "On" if on else "ForceOff"}, DRIVE_TIMEOUT)
 
 
 def ask_iom(client: RedfishClient, answers: SimpleQueue[Answer]) -> None:

@@ -25,8 +25,8 @@ from truenas_pyenclosure.errors import (
 )
 from truenas_pyenclosure.jbof import Shelf, ShelfCapture, open_jbof, resolve_jbof
 from truenas_pyenclosure.jbof.es24n import shelf as es24n
+from truenas_pyenclosure.jbof.es24n.documents import CHASSIS, DOCUMENTS, ROOT
 from truenas_pyenclosure.jbof.es24n.resolve import is_es24n
-from truenas_pyenclosure.jbof.es24n.shelf import CHASSIS, DOCUMENTS, ROOT
 from truenas_pyenclosure.redfish import RedfishClient
 from truenas_pyenclosure.resolve import Enclosure
 from truenas_pyenclosure.snapshot import capture_from_json
@@ -42,7 +42,8 @@ def resolve(documents: Mapping[str, Any], drives: Mapping[str, str | None] | Non
 
 def make_capture(documents: Mapping[str, Any]) -> ShelfCapture:
     """Return what `read` gives for the documents of a shelf."""
-    return ShelfCapture(model="ES24N", identifier=documents["root"]["UUID"], documents=documents)
+    kept = {name: documents[name] for name in ("root", *DOCUMENTS)}
+    return ShelfCapture(model="ES24N", identifier=documents["root"]["UUID"], documents=kept)
 
 
 def find_bays(documents: Mapping[str, Any], drives: Mapping[str, str | None] | None = None) -> dict[int, Bay]:
@@ -236,7 +237,6 @@ def test_a_shelf_is_opened_and_read(network: Network, documents: dict[str, Any])
     ioms = [network.add(address) for address in (FIRST, SECOND)]
     shelf = open_shelf()
     assert shelf.model == "ES24N"
-    del documents["chassis"]
     assert shelf.read() == make_capture(documents)
     requests = [request for iom in ioms for request in iom.requests]
     assert {method for method, _, _ in requests} == {"GET"}
@@ -264,7 +264,6 @@ def test_the_other_iom_gives_all_documents_when_one_fails(network: Network, docu
     shelf = open_shelf(FIRST, SECOND)
     first.answers[DOCUMENTS["thermal"]] = (500, b"")
     network.add(SECOND, other)
-    del other["chassis"]
     assert shelf.read() == make_capture(other)
     network.ports.clear()
     with pytest.raises(NoAnswerError, match=f"(?s){FIRST}.*{SECOND}"):
@@ -305,7 +304,6 @@ def test_nothing_comes_from_an_iom_that_refuses_the_login(network: Network, docu
     replaced.password = "factory"
     shelf = open_shelf(FIRST, SECOND)
     iom = network.add(SECOND)
-    del documents["chassis"]
     assert shelf.read() == make_capture(documents)
     assert [path for _, path, _ in iom.requests] == [ROOT, *DOCUMENTS.values()]
     iom.requests.clear()

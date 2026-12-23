@@ -16,7 +16,7 @@ from truenas_pyenclosure.errors import (
     NotFoundError,
     RequestRefusedError,
 )
-from truenas_pyenclosure.jbof.es24n.shelf import CHASSIS, ROOT
+from truenas_pyenclosure.jbof.es24n.documents import CHASSIS, ROOT
 from truenas_pyenclosure.redfish import MESSAGE_LENGTH, RedfishClient
 
 LIGHT = f"{CHASSIS}/Drives/7"

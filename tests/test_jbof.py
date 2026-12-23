@@ -26,8 +26,17 @@ from truenas_pyenclosure.errors import (
     UnknownJbofError,
     join_errors,
 )
-from truenas_pyenclosure.jbof import PRODUCTS, Product, ShelfCapture, open_jbof, products, resolve_jbof
-from truenas_pyenclosure.jbof.es24n.shelf import ROOT
+from truenas_pyenclosure.jbof import (
+    PRODUCTS,
+    Port,
+    Product,
+    ShelfCapture,
+    Workaround,
+    open_jbof,
+    products,
+    resolve_jbof,
+)
+from truenas_pyenclosure.jbof.es24n.documents import ROOT
 from truenas_pyenclosure.platforms import Side
 from truenas_pyenclosure.resolve import Enclosure
 
@@ -37,10 +46,13 @@ OTHER_ADDRESS = "192.0.2.9"
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OtherShelf:
-    """A JBOF that has one address, two bays on its top and no Redfish."""
+    """A JBOF that has one address, one port, two bays on its top and no Redfish."""
 
     model: str = "OTHER"
+    workarounds: Mapping[Workaround, str] = MappingProxyType({})
     lights: dict[int, bool] = field(default_factory=dict)
+    bays_off: set[int] = field(default_factory=set)
+    port_addresses: list[str] = field(default_factory=list)
 
     def read(self) -> ShelfCapture:
         documents = {"bays": "S1 S2", "lights": dict(self.lights)}
@@ -48,6 +60,28 @@ class OtherShelf:
 
     def set_identify(self, bay: int, *, on: bool) -> None:
         self.lights[bay] = on
+
+    def management_addresses(self) -> tuple[str, ...]:
+        return (OTHER_ADDRESS,)
+
+    def ports(self) -> tuple[Port, ...]:
+        addresses = tuple(self.port_addresses)
+        return (Port(name="data", mac_address="00:00:5E:00:53:01", addresses=addresses, link_is_up=True),)
+
+    def set_port(self, name: str, *, address: str, netmask: str, mtu: int) -> None:
+        self.port_addresses[:] = [address]
+
+    def reset_port(self, name: str) -> None:
+        self.port_addresses.clear()
+
+    def restart_data_path(self) -> None:
+        pass
+
+    def drive_names(self) -> dict[int, str]:
+        return {bay: f"nqn.2014-08.com.example:{bay}" for bay in {1, 2} - self.bays_off}
+
+    def set_drive_power(self, bay: int, *, on: bool) -> None:
+        (self.bays_off.discard if on else self.bays_off.add)(bay)
 
 
 def open_other(addresses: Sequence[str], user: str, password: str) -> OtherShelf:
@@ -105,6 +139,18 @@ def test_a_jbof_without_redfish_can_be_added(network: Network) -> None:
     ]
     entry = jbof_entry(enclosure, capture.identifier)
     assert (entry["id"], entry["dmi"], entry["top_loaded"], entry["front_slots"]) == ("stored", "other", True, 0)
+
+
+def test_a_jbof_without_redfish_can_be_connected(network: Network) -> None:
+    shelf = open_jbof((OTHER_ADDRESS,), USER, PASSWORD)
+    assert (shelf.management_addresses(), dict(shelf.workarounds)) == ((OTHER_ADDRESS,), {})
+    (port,) = shelf.ports()
+    shelf.set_port(port.name, address="192.0.2.100", netmask="255.255.255.0", mtu=9000)
+    assert shelf.ports()[0].addresses == ("192.0.2.100",)
+    shelf.reset_port(port.name)
+    shelf.restart_data_path()
+    shelf.set_drive_power(1, on=False)
+    assert (shelf.ports()[0].addresses, list(shelf.drive_names())) == ((), [2])
 
 
 def test_the_first_product_still_works_with_a_second_one(network: Network) -> None:

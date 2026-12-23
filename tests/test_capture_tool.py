@@ -10,8 +10,9 @@ import subprocess
 import pytest
 
 from tests.fake_shelf import FIRST, PASSWORD, SECOND, USER, Network, read_documents
-from tools.capture import ALLOCATION_LENGTH, JBOF_DOCUMENTS, SgIoHdr, main, take_capture
-from truenas_pyenclosure.jbof.es24n.shelf import CHASSIS, DOCUMENTS, ROOT
+from tools.capture import ALLOCATION_LENGTH, JBOF_DOCUMENTS, JBOF_MANAGERS, SgIoHdr, main, take_capture
+from truenas_pyenclosure.jbof import open_jbof
+from truenas_pyenclosure.jbof.es24n.documents import CHASSIS, DOCUMENTS, ROOT
 
 ENCLOSURE = "devices/pci0000:00/0000:00:01.0/host0/target0:0:8/0:0:8:0"
 DISK = "devices/pci0000:00/0000:00:01.0/host0/target0:0:1/0:0:1:0"
@@ -239,10 +240,33 @@ def test_a_jbof_is_saved_before_and_after_the_answer(
 ) -> None:
     iom = network.add(FIRST)
     capture = take_capture(system.root)
-    assert capture["jbofs"] == capture["jbofs_after"] == {"stored": read_documents()}
-    assert iom.requests == [("GET", path, None) for path in JBOF_DOCUMENTS.values()] * 2
+    documents = read_documents()
+    assert capture["jbofs"] == capture["jbofs_after"] == {"stored": documents}
+    assert iom.requests == [("GET", path, None) for path in (*JBOF_DOCUMENTS.values(), *documents["network"])] * 2
     assert capture["problems"] == []
     assert PASSWORD not in json.dumps(capture)
+
+
+def test_the_network_ports_in_a_capture_are_the_ones_that_the_library_reads(network: Network) -> None:
+    iom = network.add(FIRST)
+    shelf = open_jbof((FIRST,), USER, PASSWORD)
+    iom.requests.clear()
+    shelf.management_addresses()
+    shelf.ports()
+    assert {path for _, path, _ in iom.requests} == set(read_documents()["network"])
+
+
+@pytest.mark.parametrize("answer", ((500, b""), (200, b"{}"), (200, b"<html>")))
+def test_a_jbof_is_saved_when_its_network_ports_cannot_be_read(
+    answer: tuple[int, bytes], system: FakeSystem, jbof: dict[str, str | None], network: Network
+) -> None:
+    network.add(FIRST).answers[JBOF_MANAGERS] = answer
+    capture = take_capture(system.root)
+    documents = read_documents()
+    del documents["network"]
+    assert capture["jbofs"] == {"stored": documents}
+    assert len(capture["problems"]) == 2
+    assert all(problem.startswith("JBOF 1: mgmt_ip1: network ports: ") for problem in capture["problems"])
 
 
 def test_the_second_address_of_a_jbof_is_used_when_the_first_one_is_dead(
