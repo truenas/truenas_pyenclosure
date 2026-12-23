@@ -39,7 +39,7 @@ class Order(Enum):
     """The device with the lowest identifier is first."""
 
     HBA = auto()
-    """The device on the HBA with the lowest PCI address is first. On one HBA, the lowest identifier is first."""
+    """The HBAs in `SesBays.hbas` say which device is first. On one HBA, the lowest identifier is first."""
 
 
 def in_order(bays: range, *, first_slot: int) -> Mapping[int, int]:
@@ -61,6 +61,9 @@ class SesBays:
     - With an order, the bays are on the device at `position`, and the first device is 0.
     - Without an order, each device reports only its own slots, so a bay is on the device that reports its slot.
 
+    `hbas` is for `Order.HBA`. It has the PCI addresses of the HBAs of the first and the second device. With any other
+    two HBAs, the device that the kernel lists last is first.
+
     When the system does not have this number of devices, nothing says which slot is which bay. The slots are then in
     the result without a bay. When `allow_missing` is true, a device that is alone has the bays at position 0, which can
     be wrong.
@@ -73,6 +76,7 @@ class SesBays:
     identifier: str | None = None
     devices: int = 1
     order: Order | None = None
+    hbas: tuple[str, str] | None = None
     position: int = 0
     allow_missing: bool = False
 

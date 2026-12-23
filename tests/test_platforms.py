@@ -12,7 +12,7 @@ import pytest
 
 from tests.support import CAPTURES
 import truenas_pyenclosure
-from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, NvmeBays, SesBays, in_order
+from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, NvmeBays, Order, SesBays, in_order
 
 type Groups = tuple[SesBays | NvmeBays, ...]
 
@@ -93,6 +93,12 @@ def test_only_the_end_of_a_name_can_be_any_text(groups: Groups) -> None:
         if isinstance(group, SesBays):
             for name in group.names:
                 assert not set("*?[]") & set(name.removesuffix("*")), name
+
+
+def test_only_an_order_by_hba_has_hbas() -> None:
+    groups = [group for entry in CONTROLLERS for group in entry.bays if isinstance(group, SesBays)]
+    for group in (*groups, *(jbod.bays for jbod in JBODS)):
+        assert (group.order is Order.HBA) == (group.hbas is not None)
 
 
 def test_each_model_is_in_a_capture() -> None:

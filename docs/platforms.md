@@ -122,14 +122,24 @@ find the right one.
 the devices, and `position` says which one is meant.
 
 ```python
-SesBays(names=EXPANDERS, devices=2, order=Order.HBA, position=0, side=Side.FRONT, slots=...)  # bays 1 to 24
-SesBays(names=EXPANDERS, devices=2, order=Order.HBA, position=1, side=Side.FRONT, slots=...)  # bays 25 to 48
+SesBays(names=EXPANDERS, devices=2, order=Order.HBA, hbas=R40_HBAS, position=0, ...)  # bays 1 to 24
+SesBays(names=EXPANDERS, devices=2, order=Order.HBA, hbas=R40_HBAS, position=1, ...)  # bays 25 to 48
 ```
 
 | Order | The first device is |
 |-------|---------------------|
 | `Order.IDENTIFIER` | The one with the lowest identifier |
-| `Order.HBA` | The one on the HBA with the lowest PCI address, and on one HBA the one with the lowest identifier |
+| `Order.HBA` | The one on the first HBA in `hbas`, and on one HBA the one with the lowest identifier |
+
+The expanders of an R40 have the same name and the same firmware, so there is no sure way to know which one has bays 1 to
+24. The platform team knows about this. The SCSI address, such as `0:0:9:0`, does not help, because the lower one does
+not always have the first bays. The library makes the same choice as middleware.
+
+| HBAs of the two expanders | The expander with bays 1 to 24 | Is it certain? |
+|---------------------------|--------------------------------|----------------|
+| `0000:19:00.0` and `0000:68:00.0` | The one on `0000:19:00.0` | Yes, the platform team confirmed it |
+| One HBA for both | The one with the lower identifier, which is its SAS address | No |
+| Any other two HBAs | The one that the kernel lists last | No |
 
 **Each device reports only its own slots.** The rear bays of a V160 are on one chip that shows itself as two devices.
 One of them reports the slots 1 to 4, and the other one reports no slots. No order is necessary, because a bay is on the

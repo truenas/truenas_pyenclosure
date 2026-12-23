@@ -21,11 +21,12 @@ __all__ = (
     "controller_parts",
     "devices_at_position",
     "has_name",
+    "have_different_hbas",
+    "hba_address",
     "is_unsupported",
     "join_parts",
     "make_sensor",
     "nvme_bays",
-    "order_key",
     "select_devices",
     "ses_bays",
     "ses_name",
@@ -124,10 +125,13 @@ def has_name(device: EnclosureDevice, names: Iterable[str]) -> bool:
     return any(fnmatchcase(ses_name(device), name) for name in names)
 
 
-def order_key(device: EnclosureDevice, order: Order) -> tuple[str, str]:
-    """Return what comes first when devices are sorted. All addresses and identifiers have the same length."""
-    hba = device.path.partition("/host")[0].rpartition("/")[2] if order is Order.HBA else ""
-    return hba, device.ses.identifier
+def hba_address(device: EnclosureDevice) -> str:
+    """Return the PCI address of the HBA, which `enclosure2.query` takes from this place in the path."""
+    return "".join(device.path.split("/")[3:4])
+
+
+def have_different_hbas(group: SesBays, devices: Iterable[EnclosureDevice]) -> bool:
+    return group.order is Order.HBA and len({hba_address(device) for device in devices}) > 1
 
 
 def select_devices(
@@ -151,19 +155,23 @@ def can_tell_apart(group: SesBays, devices: Sequence[EnclosureDevice]) -> bool:
     """Tell if it is known which of `devices` has which bays of `group`."""
     if len(devices) != group.devices:
         return False
-    return group.order is None or len({order_key(device, group.order) for device in devices}) == len(devices)
+    if group.order is None or have_different_hbas(group, devices):
+        return True
+    return len({device.ses.identifier for device in devices}) == len(devices)
 
 
-def devices_at_position(
-    group: SesBays, order: Order, devices: Sequence[EnclosureDevice]
-) -> tuple[EnclosureDevice, ...]:
-    """Return the devices that have the bays of `group` when the devices are sorted by `order`.
+def devices_at_position(group: SesBays, devices: Sequence[EnclosureDevice]) -> tuple[EnclosureDevice, ...]:
+    """Return the devices that have the bays of `group` when an order says which device is first.
 
     `enclosure2.query` takes the later one of two devices that have the same identifier. It gives the bays at position 0
     to a device that is one too many. Such a device is first in the result, because the last part with bay 1 gets the
     other bays.
     """
-    in_order = sorted(reversed(devices[: group.devices]), key=lambda device: order_key(device, order))
+    in_order = list(reversed(devices[: group.devices]))
+    if not have_different_hbas(group, in_order):
+        in_order.sort(key=lambda device: device.ses.identifier)
+    elif group.hbas == tuple(hba_address(device) for device in reversed(in_order)):
+        in_order.reverse()
     too_many = devices[group.devices :] if group.position == 0 else ()
     return (*too_many, *in_order[group.position : group.position + 1])
 
@@ -289,7 +297,7 @@ def ses_parts(
         # A V160 has a device without slots, and enclosure2.query does not show it.
         return [Part(device=device, slots=slots[device.address]) for device in devices if device.address in slots]
     if group.order is not None:
-        devices = devices_at_position(group, group.order, devices)
+        devices = devices_at_position(group, devices)
     is_first = group.allow_missing and group.position == 0
     parts = []
     for device in devices:
