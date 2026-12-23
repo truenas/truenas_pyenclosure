@@ -14,9 +14,8 @@ Read `README.md` first. It gives the design, the layout and the check commands.
   is the only other code that talks to the hardware.
 - Only copy in `truenas_pyenclosure/snapshot/take.py`. Put the code that gives a meaning to the copy in
   `truenas_pyenclosure/snapshot/parse.py`, because the captures test that code.
-- Do not write the name of a platform outside `truenas_pyenclosure/platforms` and
-  `truenas_pyenclosure/identify`. If shared code needs to know something about a
-  platform, add a field to the entry.
+- Do not write the name of a platform outside `truenas_pyenclosure/platforms`. If shared
+  code needs to know something about a platform, add a field to the entry.
 - Keep the entries free of code. An entry has only data and the quirks that it lists. The code of the quirks is in
   `truenas_pyenclosure/platforms/quirks.py`.
 - Give each bay one slot number. Only a quirk can add a second one.

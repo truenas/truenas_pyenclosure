@@ -9,6 +9,7 @@ from truenas_pyenclosure.platforms.types import (
     Controller,
     Order,
     PciSlotBays,
+    RegisterLights,
     SesBays,
     Side,
     SwitchPortBays,
@@ -24,12 +25,14 @@ __all__ = (
     "R20A",
     "R20_REAR",
     "R30",
+    "R30_LIGHTS",
     "R40",
     "R40_HBAS",
     "R50",
     "R50B",
     "R50BM",
     "R60",
+    "R60_LIGHTS",
 )
 
 # middleware accepts each of these names on each R-series system. The captures have "iX FS1L" on the R10,
@@ -102,13 +105,43 @@ R20A = Controller(
     ),
 )
 
+# The light controllers are behind channel 4 of the I2C switch at 0xE6.
+#
+# The vendor stops the sensor scan of the BMC with command 0x02 of netfn 0x30 before it changes a light. Do not do this.
+# No command is known that starts the scan again, and all sensors keep their last value until the BMC restarts. See
+# NAS-131568.
+R30_LIGHTS = RegisterLights(
+    bus=0x07,
+    prepare=(0xE6, 0x04, 0x04),
+    takeover_register=0x3C,
+    registers=MappingProxyType(
+        {
+            1: (0xC0, 0x42, 0x01),
+            2: (0xC0, 0x42, 0x04),
+            3: (0xC0, 0x42, 0x10),
+            4: (0xC0, 0x42, 0x40),
+            5: (0xC2, 0x42, 0x01),
+            6: (0xC2, 0x42, 0x04),
+            7: (0xC0, 0x42, 0x02),
+            8: (0xC0, 0x42, 0x08),
+            9: (0xC0, 0x42, 0x20),
+            10: (0xC0, 0x42, 0x80),
+            11: (0xC2, 0x42, 0x02),
+            12: (0xC2, 0x42, 0x08),
+            13: (0xC4, 0x42, 0x04),
+            14: (0xC4, 0x42, 0x01),
+            15: (0xC4, 0x42, 0x08),
+            16: (0xC4, 0x42, 0x02),
+        }
+    ),
+)
 # All bays have NVMe drives.
 R30 = Controller(
     models=("R30",),
     bays=(
         PciSlotBays(
             side=Side.FRONT,
-            can_identify=True,
+            lights=R30_LIGHTS,
             slots=MappingProxyType(
                 {
                     1: "27",
@@ -128,7 +161,7 @@ R30 = Controller(
         ),
         PciSlotBays(
             side=Side.INTERNAL,
-            can_identify=True,
+            lights=R30_LIGHTS,
             slots=MappingProxyType({13: "43", 14: "38", 15: "44", 16: "39"}),
         ),
     ),
@@ -208,13 +241,34 @@ R50BM = Controller(
     ),
 )
 
+# The write to 0x20 lets the BMC change the lights. Each bay has two bits, and its light flashes green and yellow.
+R60_LIGHTS = RegisterLights(
+    bus=0x11,
+    prepare=(0x20, 0xD1, 0x01),
+    registers=MappingProxyType(
+        {
+            1: (0xF0, 0x60, 0x03),
+            2: (0xF0, 0x60, 0x30),
+            3: (0xF0, 0x61, 0x03),
+            4: (0xF0, 0x61, 0x30),
+            5: (0xF0, 0x62, 0x03),
+            6: (0xF0, 0x62, 0x30),
+            7: (0xF0, 0x60, 0x0C),
+            8: (0xF0, 0x60, 0xC0),
+            9: (0xF0, 0x61, 0x0C),
+            10: (0xF0, 0x61, 0xC0),
+            11: (0xF0, 0x62, 0x0C),
+            12: (0xF0, 0x62, 0xC0),
+        }
+    ),
+)
 # All bays have NVMe drives.
 R60 = Controller(
     models=("R60",),
     bays=(
         PciSlotBays(
             side=Side.FRONT,
-            can_identify=True,
+            lights=R60_LIGHTS,
             slots=MappingProxyType(
                 {
                     1: "51",

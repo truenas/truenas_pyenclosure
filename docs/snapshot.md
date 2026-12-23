@@ -51,7 +51,8 @@ A system can have more than 1,000 drives in many JBODs, so the time to read the 
 This is slot 0 of the JBOD in `tests/captures/m60.json`. The JBOD has the SCSI address `0:0:24:0`.
 
 1. The kernel makes a directory for each slot. Its name comes from the enclosure, so each product has different names. The
-   library does not use the name. It uses the number in the `slot` file.
+   library finds the slot by the number in the `slot` file. It keeps the name only to turn on the light of the slot
+   later, and [identify.md](identify.md) explains that.
 
    ```
    class/enclosure/0:0:24:0/SLOT 00,X0000004            /slot    0

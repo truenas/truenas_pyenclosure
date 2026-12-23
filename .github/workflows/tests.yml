@@ -15,6 +15,9 @@ jobs:
     - uses: actions/setup-python@v7
       with:
         python-version: '3.13'
-    - run: pip install mypy pytest "truenas-pydisk @ git+https://github.com/truenas/truenas_pydisk"
+    - run: >-
+        pip install mypy pytest
+        "truenas-pydisk @ git+https://github.com/truenas/truenas_pydisk"
+        "truenas-pyipmi @ git+https://github.com/truenas/truenas_pyipmi"
     - run: mypy
     - run: pytest

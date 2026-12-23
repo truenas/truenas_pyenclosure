@@ -30,7 +30,8 @@ class EnclosureDevice:
     directory in `/sys`. `vendor`, `product` and `revision` have no spaces, as in `enclosure2.query`.
 
     `drives` has each slot number that the kernel knows. The value is the name of the drive, such as `sda`, or `None`
-    when the slot has no drive.
+    when the slot has no drive. `directories` has the name of the directory of the same slots, which is below
+    `/sys/class/enclosure` and the address.
     """
 
     address: str
@@ -41,6 +42,7 @@ class EnclosureDevice:
     revision: str
     ses: SesDevice
     drives: Mapping[int, str | None]
+    directories: Mapping[int, str]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

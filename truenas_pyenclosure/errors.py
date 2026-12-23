@@ -1,6 +1,17 @@
 from __future__ import annotations
 
-__all__ = ("PageError",)
+__all__ = ("LightRefusedError", "NoLightError", "PageError")
+
+
+class LightRefusedError(Exception):
+    """The BMC does not let this system change the light of a bay.
+
+    On an HA system the other controller can be allowed to change it.
+    """
+
+
+class NoLightError(ValueError):
+    """A bay that has no identify light."""
 
 
 class PageError(ValueError):
