@@ -40,13 +40,13 @@ class RedfishClient:
     user: str
     password: str = field(repr=False)
 
-    def request(self, method: str, path: str, body: str | None = None) -> bytes:
-        """Send one request and return the body of the answer."""
+    def request(self, method: str, path: str, body: str | None = None, timeout: float | None = None) -> bytes:
+        """Send one request and return the body of the answer. `timeout` is only for a request that takes long."""
         what = f"{self.address}: {method} {path}"
         # A character that Latin-1 does not have becomes a question mark, and the device then refuses the login.
         login = b64encode(f"{self.user}:{self.password}".encode("latin-1", "replace")).decode()
         headers = {"Authorization": f"Basic {login}", "Content-Type": "application/json"}
-        connection = HTTPSConnection(self.address, HTTPS_PORT, timeout=TIMEOUT, context=make_tls_context())
+        connection = HTTPSConnection(self.address, HTTPS_PORT, timeout=timeout or TIMEOUT, context=make_tls_context())
         try:
             connection.request(method, path, body, headers)
             response = connection.getresponse()
@@ -75,6 +75,6 @@ class RedfishClient:
             raise BadAnswerError(f"{self.address}: GET {path}: the answer is not a document")
         return document
 
-    def post(self, path: str, values: Mapping[str, Any]) -> None:
+    def post(self, path: str, values: Mapping[str, Any], timeout: float | None = None) -> None:
         """Change values of a document, or start an action. It is sent only once."""
-        self.request("POST", path, json.dumps(dict(values)))
+        self.request("POST", path, json.dumps(dict(values)), timeout)

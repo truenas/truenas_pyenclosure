@@ -7,6 +7,7 @@ from typing import Any
 from truenas_pyenclosure.bays import Bay, Sensor
 from truenas_pyenclosure.constants import SLOT_NOT_INSTALLED, SLOT_OK
 from truenas_pyenclosure.errors import BadAnswerError
+from truenas_pyenclosure.jbof.types import Port
 from truenas_pyenclosure.platforms.types import Side
 from truenas_pyenclosure.resolve import Enclosure
 
@@ -17,9 +18,13 @@ __all__ = (
     "PRODUCT",
     "VENDOR_MODEL",
     "fan_text",
+    "find_addresses",
+    "find_drive_names",
     "is_es24n",
+    "last_part",
     "line_text",
     "make_bays",
+    "make_port",
     "make_sensors",
     "part_name",
     "power_supply_name",
@@ -135,6 +140,37 @@ def make_bays(parts: Sequence[Mapping[str, Any]], drives: Mapping[str, str | Non
             )
         )
     return tuple(bays)
+
+
+def last_part(link: Mapping[str, Any]) -> str:
+    """Return the name of the document to which a link goes."""
+    return str(link["@odata.id"]).rpartition("/")[2]
+
+
+def find_addresses(interface: Mapping[str, Any]) -> tuple[str, ...]:
+    """Return the IPv4 addresses of a port. The shelf reports 0.0.0.0 for a port that has no address."""
+    rows = interface.get("IPv4Addresses") or ()
+    return tuple(row["Address"] for row in rows if row.get("Address") not in (None, "", "0.0.0.0"))
+
+
+def make_port(name: str, interface: Mapping[str, Any]) -> Port:
+    return Port(
+        name=name,
+        mac_address=interface["MACAddress"],
+        addresses=find_addresses(interface),
+        link_is_up=interface.get("LinkStatus") == "LinkUp",
+    )
+
+
+def find_drive_names(parts: Iterable[Mapping[str, Any]]) -> dict[int, str]:
+    """Return the NQN of each drive by its bay. An empty bay also has an NQN, so only the state says if it counts."""
+    names = {}
+    for part in parts:
+        endpoints = (part.get("Links") or {}).get("Endpoints")
+        is_on = (part.get("Status") or {}).get("State") == "Enabled"
+        if is_on and endpoints and part.get("Id", "").isdigit() and (name := last_part(endpoints[0])):
+            names[int(part["Id"])] = name
+    return names
 
 
 def resolve_es24n(documents: Mapping[str, Any], drives: Mapping[str, str | None], identifier: str) -> Enclosure:

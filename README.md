@@ -49,7 +49,7 @@ repositories.
 | `truenas_pyenclosure.nvme_bays` | Find the drives of the bays that have no SES device |
 | `truenas_pyenclosure.resolve` | Make the enclosures from a snapshot and the platform entries |
 | `truenas_pyenclosure.identify` | Turn the identify light of a bay on or off |
-| `truenas_pyenclosure.jbof` | Read a JBOF and turn on its lights, with one directory for each product |
+| `truenas_pyenclosure.jbof` | Read a JBOF, turn on its lights and set up its network ports, with one directory for each product |
 | `truenas_pyenclosure.redfish` | Send a request to a device that speaks Redfish |
 
 ## Find the enclosures
@@ -122,6 +122,8 @@ shelf.set_identify(7, on=True)
 
 The result is an `Enclosure` with the same bays and sensors as for any other enclosure. Each problem of the shelf is a
 `JbofError`, and a dead shelf, a wrong password and a refused request have different classes.
+
+The shelf also has functions that set up its network ports and turn the power of its drives on or off.
 [docs/jbof.md](docs/jbof.md) explains how a JBOF works and how to add a new one.
 
 ## Take a snapshot
@@ -186,7 +188,8 @@ It sends only read commands and does not change the system. It saves:
 - the SES pages 0x00, 0x01, 0x02, 0x07 and 0x0A of each enclosure
 - the slots, disks, NVMe controllers, PCI slots, PCI devices and ACPI paths from sysfs
 - the product name and the BIOS version, but no serial number of the system
-- the documents of each JBOF, and the serial numbers of the drives that are connected through RDMA
+- the documents of each JBOF and of its network ports, and the serial numbers of the drives that are connected through
+  RDMA
 - the answer of `enclosure2.query`, with the status page and the documents from before and after it
 
 It prints each problem that it finds and saves the rest.
@@ -229,7 +232,8 @@ which they are connected.
 python3 -m tools.scrub_jbof f100.json tests/captures/jbof/es24n.json
 ```
 
-It keeps only the parts of a document that the library needs. It replaces the serial numbers and the UUIDs.
+It keeps only the parts of a document that the library needs. It replaces the serial numbers, the UUIDs, the network
+addresses and the names of the drives on the network.
 
 ## Checks
 

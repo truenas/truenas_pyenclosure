@@ -1,6 +1,6 @@
 # How a JBOF works
 
-This page explains how the library reads a JBOF and turns on its lights, and how to add a new one.
+This page explains how the library reads a JBOF, turns on its lights and connects its drives, and how to add a new one.
 [platforms.md](platforms.md) explains the systems and the JBODs.
 
 ## What is different about a JBOF
@@ -48,6 +48,43 @@ sees the same enclosure.
 Open the JBOF again for each operation. The library keeps no connection and no password, so a changed password or a
 replaced controller works at once and there is nothing to close.
 
+## Connecting the drives
+
+A system can only use the drives of a JBOF after both ends of the network cable have an address. The library sets up the
+end at the JBOF. The caller chooses the addresses, sets up its own end and connects the drives.
+
+```python
+for number, port in enumerate(shelf.ports()):
+    shelf.set_port(port.name, address=f"169.254.20.{number * 4 + 1}", netmask="255.255.255.252", mtu=5000)
+```
+
+| Function | What it does | How long it can take |
+|----------|--------------|----------------------|
+| `ports()` | Reads the name, the MAC address, the IPv4 addresses and the link of each port. The order is always the same, so the caller can number the ports. | About a second |
+| `set_port()` | Turns a port on and gives it a fixed address | |
+| `reset_port()` | Takes the fixed address and the MTU away again | |
+| `management_addresses()` | Reads the addresses of all controllers. With one address the caller can find the other one. | About a second |
+| `drive_names()` | Reads the NVMe name (NQN) of each drive that is on | |
+| `set_drive_power()` | Turns the power of one drive on or off | Up to a minute |
+| `restart_data_path()` | Restarts everything between the ports and the drives | Up to 90 seconds |
+
+**Do not call `set_port`, `reset_port`, `restart_data_path` or `set_drive_power` while a system uses the drives.** They
+change or stop the connection between the drives and each system.
+
+A change is sent once. When there is an error, read the JBOF again to see if it did the change.
+
+### Workarounds
+
+Sometimes the drives cannot be connected although every setting is right. `shelf.workarounds` says what the caller must
+then do, with the reason. A JBOF that does not need a workaround does not list it.
+
+| Workaround | When | What the caller does |
+|------------|------|----------------------|
+| `RESTART_DATA_PATH` | The system reaches no port after all ports got their addresses | Call `restart_data_path`, wait 30 seconds and try once more |
+| `POWER_CYCLE_MISSING_DRIVES` | A drive is in `drive_names`, but `nvme discover` does not show it on one of the systems | Turn the power of the drive off and on, and wait 30 seconds |
+
+The ES24N needs both. The wait is necessary because the shelf answers before its ports work again.
+
 ## When something is wrong
 
 Each error of a JBOF is a `JbofError`. `rdma_drives` raises `OSError` when it cannot read a file of the kernel.
@@ -85,8 +122,15 @@ kinds of requests. GET reads a document and POST changes one.
 | `/redfish/v1/Chassis/2U24/PowerSubsystem` | The power supplies |
 | `/redfish/v1/Chassis/2U24/Sensors` | The temperatures and the voltages |
 | `/redfish/v1/Chassis/2U24/ThermalSubsystem` | The fans |
+| `/redfish/v1/Managers` | The IOMs |
+| `/redfish/v1/Managers/IOM1/EthernetInterfaces` | The management ports of an IOM |
+| `/redfish/v1/Chassis/IOM1/NetworkAdapters/1/NetworkDeviceFunctions` | The ports of an IOM for the drives |
 
-You can read each of them by hand. `$expand` puts all members of a list into one answer.
+A port has its own document, which is `EthernetInterfaces/1` below its name in the last list. The library calls it
+`IOM1/Ethernet1`.
+
+You can read each of them by hand. `$expand` puts all members of a list into one answer. The library does not use it for
+the management ports, because it adds a second port with the address 169.254.1.1 that is not in the list.
 
 ```sh
 curl -k -u Admin 'https://192.0.2.1/redfish/v1/Chassis/2U24/Drives?$expand=*'
@@ -102,8 +146,9 @@ way. All documents then come from one IOM, one after the other, because the shel
 requests at the same time. When this IOM fails or refuses the login, the library reads everything from the other
 one, also the UUID.
 
-A light is changed through the IOM that answered first. The request is sent once, because the shelf can have done it
-even when there is an error. Only when this IOM refuses the login, the request goes to the other one.
+A light or any other setting is changed through the IOM that answered first, also when it is about the other IOM. The
+request is sent once, because the shelf can have done it even when there is an error. Only when this IOM refuses the
+login, the request goes to the other one.
 
 We did not see two IOMs with a different password or a different UUID. We expect that it can happen when an IOM was
 replaced.
@@ -158,13 +203,14 @@ truenas_pyenclosure/
         types.py            what each JBOF can do
         products.py         the list of the products, open_jbof and resolve_jbof
         es24n/
-            shelf.py        talks to an ES24N
+            shelf.py        chooses the IOM and sends the changes
+            documents.py    reads the documents of one IOM
             resolve.py      gives the documents of an ES24N a meaning, no I/O
             product.py      the entry in the list of the products
 ```
 
 Only `jbof/es24n` knows that there is Redfish, an IOM or a document. The other code sees a `Shelf` that can be read and
-that has lights.
+that has lights, ports and drives.
 
 ## How to add a JBOF
 

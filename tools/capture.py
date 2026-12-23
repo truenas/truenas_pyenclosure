@@ -25,6 +25,7 @@ __all__ = (
     "FORMAT",
     "HOST_FILES",
     "JBOF_DOCUMENTS",
+    "JBOF_MANAGERS",
     "JBOF_TIMEOUT",
     "NO_SENSE",
     "PAGES",
@@ -44,9 +45,11 @@ __all__ = (
     "TYPE_ENCLOSURE",
     "UNIT_ATTENTION",
     "ask_middleware",
+    "list_members",
     "main",
     "read_document",
     "read_jbofs",
+    "read_network",
     "read_page",
     "read_pages",
     "read_ses_devices",
@@ -103,6 +106,7 @@ JBOF_DOCUMENTS = {
     "sensors": "/redfish/v1/Chassis/2U24/Sensors?$expand=*",
     "thermal": "/redfish/v1/Chassis/2U24/ThermalSubsystem?$expand=*($levels=2)",
 }
+JBOF_MANAGERS = "/redfish/v1/Managers"
 JBOF_TIMEOUT = 10
 DISK_NAME = re.compile(r"sd[a-z]+|nvme\d+(c\d+)?n\d+")
 
@@ -338,6 +342,25 @@ def read_document(address: str, login: str, path: str) -> Any:
     return json.loads(data)
 
 
+def list_members(document: Any) -> list[str]:
+    return [member["@odata.id"] for member in document["Members"]]
+
+
+def read_network(address: str, login: str) -> dict[str, Any]:
+    """Return the documents of the network ports of a JBOF by their paths."""
+    documents = {JBOF_MANAGERS: read_document(address, login, JBOF_MANAGERS)}
+    for manager in list_members(documents[JBOF_MANAGERS]):
+        card = f"/redfish/v1/Chassis/{manager.rpartition('/')[2]}/NetworkAdapters/1"
+        for path, end in (
+            (f"{manager}/EthernetInterfaces", ""),
+            (f"{card}/NetworkDeviceFunctions", "/EthernetInterfaces/1"),
+        ):
+            documents[path] = read_document(address, login, path)
+            for member in list_members(documents[path]):
+                documents[f"{member}{end}"] = read_document(address, login, f"{member}{end}")
+    return documents
+
+
 def read_jbofs(jbofs: list[dict[str, Any]], problems: list[str]) -> dict[str, dict[str, Any]]:
     """Return the documents of each JBOF by the UUID that middleware stored for it.
 
@@ -350,12 +373,18 @@ def read_jbofs(jbofs: list[dict[str, Any]], problems: list[str]) -> dict[str, di
             if not jbof[name]:
                 continue
             try:
-                result[jbof["uuid"]] = {
+                documents = {
                     document: read_document(jbof[name], login, path) for document, path in JBOF_DOCUMENTS.items()
                 }
-                break
             except (OSError, ValueError, http.client.HTTPException) as error:
                 problems.append(f"JBOF {number}: {name}: {error!r}")
+                continue
+            try:
+                documents["network"] = read_network(jbof[name], login)
+            except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:
+                problems.append(f"JBOF {number}: {name}: network ports: {error!r}")
+            result[jbof["uuid"]] = documents
+            break
     return result
 
 
