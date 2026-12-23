@@ -10,9 +10,10 @@ from typing import Any
 
 import pytest
 
-from tests.enclosure2_query import jbof_entry
+from tests.enclosure2_query import jbof_entry, take_equal_rows
 from tests.fake_shelf import FIRST, PASSWORD, USER, Network
 from tests.support import JBOF_CAPTURES
+from tools.scrub_jbof import scrub_jbofs
 import truenas_pyenclosure
 from truenas_pyenclosure.bays import Bay
 from truenas_pyenclosure.constants import SLOT_OK
@@ -39,6 +40,8 @@ from truenas_pyenclosure.jbof import (
 from truenas_pyenclosure.jbof.es24n.documents import ROOT
 from truenas_pyenclosure.platforms import Side
 from truenas_pyenclosure.resolve import Enclosure
+from truenas_pyenclosure.snapshot import capture_from_json
+from truenas_pyenclosure.snapshot.parse import parse_rdma_drives
 
 PACKAGE = Path(truenas_pyenclosure.__file__).parent
 OTHER_ADDRESS = "192.0.2.9"
@@ -185,6 +188,30 @@ def test_each_error_of_a_jbof_has_a_place_in_the_order() -> None:
 def test_a_document_of_a_product_that_is_broken_is_an_error() -> None:
     with pytest.raises(BadAnswerError, match="OTHER stored: .*lights"):
         resolve_jbof(ShelfCapture(model="OTHER", identifier="other", documents={"bays": "S1"}), {}, identifier="stored")
+
+
+@pytest.mark.parametrize("path", JBOF_CAPTURES, ids=lambda path: path.stem)
+def test_a_jbof_is_the_same_as_in_middleware(path: Path) -> None:
+    capture = json.loads(path.read_text())
+    drives = parse_rdma_drives(capture_from_json(path.read_text()))
+    (expected,) = capture["enclosure2_query"]
+    del expected["label"]
+    before, after = (
+        ShelfCapture(model=expected["model"], identifier=expected["dmi"], documents=capture[key][expected["id"]])
+        for key in ("jbofs", "jbofs_after")
+    )
+    first, second = (
+        jbof_entry(resolve_jbof(shelf, drives, identifier=expected["id"]), shelf.identifier)
+        for shelf in (before, after)
+    )
+    take_equal_rows(first, second, expected)
+    assert first == expected
+
+
+@pytest.mark.parametrize("path", JBOF_CAPTURES, ids=lambda path: path.stem)
+def test_a_capture_of_a_jbof_has_no_private_values(path: Path) -> None:
+    capture = json.loads(path.read_text())
+    assert scrub_jbofs(capture) == capture
 
 
 def test_each_product_is_in_a_capture() -> None:

@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 import copy
 from functools import partial
-import json
 from pathlib import Path
 from threading import Thread
 import time
@@ -11,10 +10,8 @@ from typing import Any
 
 import pytest
 
-from tests.enclosure2_query import jbof_entry
 from tests.fake_shelf import FIRST, PASSWORD, SECOND, SILENCE, USER, Network, read_documents
-from tests.support import JBOF_CAPTURES
-from tools.scrub_jbof import scrub_jbofs
+from tests.support import ES24N_CAPTURES, load_capture
 from truenas_pyenclosure.bays import Bay, Sensor
 from truenas_pyenclosure.errors import (
     BadAnswerError,
@@ -29,8 +26,6 @@ from truenas_pyenclosure.jbof.es24n.documents import CHASSIS, DOCUMENTS, ROOT
 from truenas_pyenclosure.jbof.es24n.resolve import is_es24n
 from truenas_pyenclosure.redfish import RedfishClient
 from truenas_pyenclosure.resolve import Enclosure
-from truenas_pyenclosure.snapshot import capture_from_json
-from truenas_pyenclosure.snapshot.parse import parse_rdma_drives
 
 SERIAL = "X001"
 
@@ -57,33 +52,6 @@ def find_sensors(documents: Mapping[str, Any]) -> dict[str, Sensor]:
 @pytest.fixture
 def documents() -> dict[str, Any]:
     return read_documents()
-
-
-@pytest.mark.parametrize("path", JBOF_CAPTURES, ids=lambda path: path.stem)
-def test_a_jbof_is_the_same_as_in_middleware(path: Path) -> None:
-    capture = json.loads(path.read_text())
-    drives = parse_rdma_drives(capture_from_json(path.read_text()))
-    (expected,) = capture["enclosure2_query"]
-    del expected["label"]
-    before, after = (
-        jbof_entry(
-            resolve_jbof(shelf, drives, identifier=expected["id"]),
-            shelf.identifier,
-        )
-        for shelf in (make_capture(capture[key][expected["id"]]) for key in ("jbofs", "jbofs_after"))
-    )
-    for kind, rows in expected["elements"].items():
-        for key, row in rows.items():
-            # A sensor can change between two reads, so take the read that agrees with middleware.
-            if before["elements"][kind][key] != row:
-                before["elements"][kind][key] = after["elements"][kind][key]
-    assert before == expected
-
-
-@pytest.mark.parametrize("path", JBOF_CAPTURES, ids=lambda path: path.stem)
-def test_a_capture_has_no_private_values(path: Path) -> None:
-    capture = json.loads(path.read_text())
-    assert scrub_jbofs(capture) == capture
 
 
 def test_a_bay_has_the_drive_with_the_same_serial_number(documents: dict[str, Any]) -> None:
@@ -335,13 +303,20 @@ def test_a_shelf_with_a_new_product_name_is_known_by_its_model(
         open_shelf(FIRST)
 
 
-@pytest.mark.parametrize("path", JBOF_CAPTURES, ids=lambda path: path.stem)
+@pytest.mark.parametrize("path", ES24N_CAPTURES, ids=lambda path: path.stem)
 def test_a_shelf_with_the_known_product_name_is_opened_with_one_request(path: Path, network: Network) -> None:
     documents = read_documents(path.stem)
     assert is_es24n(documents["chassis"])
     iom = network.add(FIRST, documents)
     open_shelf(FIRST)
     assert iom.requests == [("GET", ROOT, None)]
+
+
+@pytest.mark.parametrize("path", ES24N_CAPTURES, ids=lambda path: path.stem)
+def test_the_identifier_of_a_shelf_is_the_same_as_in_middleware(path: Path, network: Network) -> None:
+    (expected,) = load_capture(f"jbof/{path.stem}")["enclosure2_query"]
+    network.add(FIRST, read_documents(path.stem))
+    assert open_shelf(FIRST).read().identifier == expected["dmi"]
 
 
 def test_a_shelf_without_an_identifier_is_an_error(network: Network, documents: dict[str, Any]) -> None:

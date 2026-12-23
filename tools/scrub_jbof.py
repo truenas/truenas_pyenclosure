@@ -7,12 +7,10 @@ from pathlib import Path
 import re
 from typing import Any
 
-from tools.scrub import format_json
-from truenas_pyenclosure.jbof import PRODUCTS
+from tools.scrub import JBOF_MODELS, format_json
 
 __all__ = (
     "KEPT_KEYS",
-    "MODELS",
     "NQN",
     "find_values",
     "main",
@@ -24,7 +22,6 @@ __all__ = (
     "select_rdma",
 )
 
-MODELS = frozenset(product.model for product in PRODUCTS)
 # The name of a drive on the network. It has the serial number of the shelf in it.
 NQN = re.compile(r'nqn\.[^"/]+')
 # Only these keys stay, because a document of a JBOF has private values in many places.
@@ -135,7 +132,7 @@ def scrub_jbofs(capture: dict[str, Any]) -> dict[str, Any]:
         "jbofs_after": after,
         # middleware uses the name as the label when the user did not write a label.
         "enclosure2_query": [
-            entry | {"label": entry["name"]} for entry in capture["enclosure2_query"] if entry["model"] in MODELS
+            entry | {"label": entry["name"]} for entry in capture["enclosure2_query"] if entry["model"] in JBOF_MODELS
         ],
     }
     # The private values come from all that was read, so a value is also replaced when its own document is not kept.

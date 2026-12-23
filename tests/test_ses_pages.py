@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import CAPTURES
 from truenas_pyenclosure.errors import PageError
 from truenas_pyenclosure.ses.pages import (
     page_contents,
@@ -16,8 +17,6 @@ from truenas_pyenclosure.ses.pages import (
     parse_status,
     parse_supported_pages,
 )
-
-CAPTURES = tuple(sorted((Path(__file__).parent / "captures").glob("*.json")))
 
 
 def build_page(code: int, contents: bytes, *, byte1: int = 0) -> bytes:

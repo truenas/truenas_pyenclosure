@@ -11,6 +11,7 @@ ADDRESS = "5000c500aabbccdd"
 LATER_ADDRESS = "5000c500aabbccde"
 SERIAL = "4YHABCDH"
 MAC = "00:0C:CA:01:02:03"
+SHELF = {"root": {"SerialNumber": "shelf-7"}, "network": {"/redfish/v1/Managers": {"Address": "10.1.2.3"}}}
 
 
 def make_page(code: int, body: bytes, padding: int = 0) -> str:
@@ -55,6 +56,8 @@ def raw() -> dict[str, Any]:
             }
         },
         "status_after": {"0:0:1:0": {"0x02": make_page(2, bytes(12))}},
+        "jbofs": {"cb29fce1": SHELF},
+        "jbofs_after": {"cb29fce1": SHELF},
         "enclosure2_query": [
             {
                 "model": "ES60",
@@ -76,7 +79,7 @@ def read_descriptors(capture: dict[str, Any]) -> bytes:
 def test_private_values_are_gone(raw: dict[str, Any]) -> None:
     result = scrub(raw)
     pages = b"".join(bytes.fromhex(page) for page in result["pages"]["0:0:1:0"].values())
-    for value in (ADDRESS, LATER_ADDRESS, SERIAL, MAC, "rack 7", "PART"):
+    for value in (ADDRESS, LATER_ADDRESS, SERIAL, MAC, "rack 7", "PART", "shelf-7", "10.1.2.3", "cb29fce1"):
         assert value.lower() not in json.dumps(result).lower()
         assert value.lower().encode() not in pages.lower()
     assert bytes.fromhex(ADDRESS) not in pages

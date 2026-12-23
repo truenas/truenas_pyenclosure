@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
-from typing import Any
-
 import pytest
 from truenas_pydisk.errors import CommandError
 
+from tests.support import load_capture
 from truenas_pyenclosure.ses import parse_device, read, read_pages
 
 FD = 42
@@ -29,8 +26,7 @@ class FakeEnclosure:
 
 @pytest.fixture
 def enclosure(monkeypatch: pytest.MonkeyPatch) -> FakeEnclosure:
-    capture: dict[str, Any] = json.loads((Path(__file__).parent / "captures" / "h30.json").read_text())
-    pages = next(iter(capture["pages"].values()))
+    pages = next(iter(load_capture("h30")["pages"].values()))
     fake = FakeEnclosure({int(page, 16): bytes.fromhex(data) for page, data in pages.items()})
     monkeypatch.setattr(read, "send_command", fake.send_command)
     return fake

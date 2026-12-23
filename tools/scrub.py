@@ -1,22 +1,30 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Set
 import json
 from pathlib import Path
 import re
 from typing import Any
 
+from truenas_pyenclosure.jbof import PRODUCTS
+
 __all__ = (
     "ADDRESS",
+    "JBOF_MODELS",
+    "KEPT_PARTS",
     "KEPT_PCI_CLASSES",
+    "LINE_LENGTH",
     "LOCAL_ADDRESS",
     "MAC",
     "PADDING",
+    "PCI_DEVICES",
     "SERIAL",
     "Scrubber",
     "WORDS",
     "format_json",
+    "is_needed",
+    "json_lines",
     "main",
     "scrub",
     "select",
@@ -28,38 +36,54 @@ MAC = re.compile(r"(?<![0-9A-Za-z:])[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}(?![0-9A
 SERIAL = re.compile(r"(?<![0-9A-Za-z])[0-9A-Z]{8,}(?![0-9A-Za-z])")
 # Text that looks like a serial number and is not one.
 WORDS = frozenset(("ENCLOSURE",))
+# Each other part is left out, because this tool does not replace the private values in it. tools/scrub_jbof.py makes a
+# capture of the JBOFs.
+KEPT_PARTS = (
+    "format",
+    "truenas_version",
+    "kernel",
+    "problems",
+    "files",
+    "links",
+    "pages",
+    "status_after",
+    "enclosure2_query",
+)
+JBOF_MODELS = frozenset(product.model for product in PRODUCTS)
+PCI_DEVICES = "bus/pci/devices/"
 # Bridges and the controllers of SATA, SAS and NVMe disks.
 KEPT_PCI_CLASSES = ("0x0604", "0x0106", "0x0107", "0x0108")
 # A page can be longer than its contents. These bytes are enough for a test to see that.
 PADDING = 4
+# A value that is not longer than this stays on one line.
+LINE_LENGTH = 400
+
+
+def is_needed(path: str, dropped: Set[str]) -> bool:
+    """Tell if the library needs this path of sysfs. `dropped` has the addresses of the other PCI devices."""
+    # The ACPI path of a PCI device is also in its firmware_node directory.
+    return not path.startswith("bus/acpi/") and not (path.startswith(PCI_DEVICES) and path.split("/")[3] in dropped)
 
 
 def select(capture: dict[str, Any]) -> dict[str, Any]:
     """Return the parts of a capture that the library needs."""
     files, links = capture["files"], capture["links"]
-    pci = "bus/pci/devices/"
     dropped = {
         name.split("/")[3]
         for name, value in files.items()
-        if name.startswith(pci) and name.endswith("/class") and not value.startswith(KEPT_PCI_CLASSES)
+        if name.startswith(PCI_DEVICES) and name.endswith("/class") and not value.startswith(KEPT_PCI_CLASSES)
     }
-
-    def keep(name: str) -> bool:
-        # The ACPI path of a PCI device is also in its firmware_node directory.
-        return not name.startswith("bus/acpi/") and not (name.startswith(pci) and name.split("/")[3] in dropped)
-
     answer = [
         # middleware uses the name as the label when the user did not write a label.
         enclosure | {"label": enclosure["name"]}
         for enclosure in capture["enclosure2_query"]
-        # tools/scrub_jbof.py makes a capture of the ES24N.
-        if enclosure["model"] != "ES24N"
+        if enclosure["model"] not in JBOF_MODELS
     ]
     version = re.match(r"[\d.]*\d", capture["truenas_version"])
-    return capture | {
+    return {name: capture[name] for name in KEPT_PARTS} | {
         "truenas_version": version[0] if version else "",
-        "files": {name: value for name, value in files.items() if keep(name)},
-        "links": {name: value for name, value in links.items() if keep(name)},
+        "files": {name: value for name, value in files.items() if is_needed(name, dropped)},
+        "links": {name: value for name, value in links.items() if is_needed(name, dropped)},
         "enclosure2_query": answer,
     }
 
@@ -199,26 +223,30 @@ def scrub(capture: dict[str, Any]) -> dict[str, Any]:
     return scrubber.capture(selected)
 
 
-def format_json(value: Any, width: int = 400) -> str:
+def json_lines(value: Any) -> Iterator[str]:
+    short = json.dumps(value)
+    if len(short) <= LINE_LENGTH or not isinstance(value, (dict, list)):
+        yield short
+        return
+    if isinstance(value, dict):
+        opening, closing = "{", "}"
+        entries = [(f"{json.dumps(key)}: ", item) for key, item in value.items()]
+    else:
+        opening, closing = "[", "]"
+        entries = [("", item) for item in value]
+    yield opening
+    for number, (prefix, item) in enumerate(entries, 1):
+        lines = list(json_lines(item))
+        lines[0] = prefix + lines[0]
+        if number < len(entries):
+            lines[-1] += ","
+        yield from lines
+    yield closing
+
+
+def format_json(value: Any) -> str:
     """Return JSON with one item on each line, so that a changed value is one changed line."""
-
-    def lines(item: Any) -> Iterator[str]:
-        short = json.dumps(item)
-        if len(short) <= width or not isinstance(item, (dict, list)):
-            yield short
-            return
-        entries = [(f"{json.dumps(key)}: ", entry) for key, entry in item.items()] if isinstance(item, dict) else None
-        opening, closing = ("{", "}") if entries is not None else ("[", "]")
-        yield opening
-        entries = entries if entries is not None else [("", entry) for entry in item]
-        for number, (prefix, entry) in enumerate(entries, 1):
-            *head, last = lines(entry)
-            block = [*head, last + ("," if number < len(entries) else "")]
-            yield prefix + block[0]
-            yield from block[1:]
-        yield closing
-
-    return "\n".join(lines(value)) + "\n"
+    return "\n".join(json_lines(value)) + "\n"
 
 
 def main() -> None:

@@ -219,7 +219,7 @@ python3 -m tools.scrub m60.json tests/captures/m60.json
 | SAS addresses and enclosure identifiers, with the vendor and the order kept | Identifiers that start with 3, which many systems share |
 | Serial numbers of drives and parts, and MAC addresses | Vendor, product and firmware version of each enclosure |
 | Labels of the user | Model, board and BIOS version of the system |
-| ES24N shelves, network cards and other PCI devices that hold no disks | PCI addresses, PCI slots and ACPI paths of the disks |
+| JBOFs, network cards and other PCI devices that hold no disks | PCI addresses, PCI slots and ACPI paths of the disks |
 | Build name of TrueNAS | Release of TrueNAS and version of the kernel |
 
 A private value has the same replacement in each place where it appears. `tests/captures` has one file for each

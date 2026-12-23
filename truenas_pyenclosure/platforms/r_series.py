@@ -1,13 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from types import MappingProxyType
 
-from truenas_pyenclosure.platforms.ahci import AHCI, FIRST_AHCI
+from truenas_pyenclosure.platforms.ahci import FIRST_AHCI
 from truenas_pyenclosure.platforms.quirks import OLD_R60_SLOT_NUMBERS
 from truenas_pyenclosure.platforms.types import (
     AcpiBays,
     Controller,
-    Order,
     PciSlotBays,
     RegisterLights,
     SesBays,
@@ -82,13 +82,7 @@ R10 = Controller(
     ),
 )
 
-R20_REAR = SesBays(
-    names=AHCI,
-    identifier=FIRST_AHCI,
-    side=Side.REAR,
-    slots=in_order(range(13, 15), first_slot=0),
-    can_identify=False,
-)
+R20_REAR = replace(FIRST_AHCI, side=Side.REAR, slots=in_order(range(13, 15), first_slot=0))
 R20 = Controller(
     models=("R20", "R20B"),
     bays=(SesBays(names=EXPANDERS, side=Side.FRONT, slots=in_order(range(1, 13), first_slot=0)), R20_REAR),
@@ -180,20 +174,18 @@ R40 = Controller(
         SesBays(
             names=EXPANDERS,
             devices=2,
-            order=Order.HBA,
+            position=0,
             hbas=R40_HBAS,
             allow_missing=True,
-            position=0,
             side=Side.FRONT,
             slots=in_order(range(1, 25), first_slot=0),
         ),
         SesBays(
             names=EXPANDERS,
             devices=2,
-            order=Order.HBA,
+            position=1,
             hbas=R40_HBAS,
             allow_missing=True,
-            position=1,
             side=Side.FRONT,
             slots=in_order(range(25, 49), first_slot=0),
         ),

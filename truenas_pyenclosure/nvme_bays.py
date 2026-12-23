@@ -23,10 +23,10 @@ __all__ = (
 NVME_CONTROLLER = re.compile(r"/([^/.]+)\.\d/nvme/nvme\d+$")
 
 
-def nvme_drives(snapshot: Snapshot, below: tuple[str, ...] = ("",)) -> dict[str, str]:
+def nvme_drives(snapshot: Snapshot) -> dict[str, str]:
     """Return the drive of each NVMe controller by its directory in `/sys`, in the order of the directories."""
     drives = drives_by_device(snapshot.disks)
-    return {path: drives[path] for path in sorted(drives) if path.startswith(below) and NVME_CONTROLLER.search(path)}
+    return {path: drives[path] for path in sorted(drives) if NVME_CONTROLLER.search(path)}
 
 
 def directories_at(snapshot: Snapshot, acpi_path: str) -> tuple[str, ...]:
@@ -51,8 +51,8 @@ def pci_slot_drives(group: PciSlotBays, snapshot: Snapshot, model: str, problems
     below = ("",) if group.below is None else directories_at(snapshot, group.below)
     drives = {
         match[1]: drive
-        for path, drive in nvme_drives(snapshot, below).items()
-        if (match := NVME_CONTROLLER.search(path))
+        for path, drive in nvme_drives(snapshot).items()
+        if path.startswith(below) and (match := NVME_CONTROLLER.search(path))
     }
     found: dict[int, str | None] = {}
     for number, slot in group.slots.items():

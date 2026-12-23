@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from types import MappingProxyType
 
-from truenas_pyenclosure.platforms.ahci import AHCI, FIRST_AHCI, SECOND_AHCI
+from truenas_pyenclosure.platforms.ahci import FIRST_AHCI, SECOND_AHCI
 from truenas_pyenclosure.platforms.quirks import BAY_7_HAS_STATUS_OF_SLOT_3
-from truenas_pyenclosure.platforms.types import Controller, SesBays, Side, in_order
+from truenas_pyenclosure.platforms.types import Controller, in_order
 
 __all__ = (
     "MINI_3_0_E",
@@ -21,34 +22,14 @@ __all__ = (
 
 MINI_3_0_E = Controller(
     models=("MINI-3.0-E",),
-    bays=(
-        SesBays(
-            names=AHCI,
-            identifier=FIRST_AHCI,
-            side=Side.FRONT,
-            slots=in_order(range(1, 7), first_slot=0),
-            can_identify=False,
-        ),
-    ),
+    bays=(replace(FIRST_AHCI, slots=in_order(range(1, 7), first_slot=0)),),
     rackmount=False,
 )
 MINI_3_0_E_PLUS = Controller(
     models=("MINI-3.0-E+",),
     bays=(
-        SesBays(
-            names=AHCI,
-            identifier=FIRST_AHCI,
-            side=Side.FRONT,
-            slots=in_order(range(1, 5), first_slot=0),
-            can_identify=False,
-        ),
-        SesBays(
-            names=AHCI,
-            identifier=SECOND_AHCI,
-            side=Side.FRONT,
-            slots=in_order(range(5, 7), first_slot=0),
-            can_identify=False,
-        ),
+        replace(FIRST_AHCI, slots=in_order(range(1, 5), first_slot=0)),
+        replace(SECOND_AHCI, slots=in_order(range(5, 7), first_slot=0)),
     ),
     rackmount=False,
 )
@@ -56,20 +37,8 @@ MINI_3_0_E_PLUS = Controller(
 MINI_3_0_X = Controller(
     models=("MINI-3.0-X",),
     bays=(
-        SesBays(
-            names=AHCI,
-            identifier=FIRST_AHCI,
-            side=Side.FRONT,
-            slots=in_order(range(1, 5), first_slot=0),
-            can_identify=False,
-        ),
-        SesBays(
-            names=AHCI,
-            identifier=SECOND_AHCI,
-            side=Side.FRONT,
-            slots=MappingProxyType({5: 0, 6: 1, 7: 5}),
-            can_identify=False,
-        ),
+        replace(FIRST_AHCI, slots=in_order(range(1, 5), first_slot=0)),
+        replace(SECOND_AHCI, slots=MappingProxyType({5: 0, 6: 1, 7: 5})),
     ),
     rackmount=False,
     quirks=(BAY_7_HAS_STATUS_OF_SLOT_3,),
@@ -79,54 +48,22 @@ MINI_3_0_X_V1 = Controller(
     models=("MINI-3.0-X",),
     version="1.0",
     bays=(
-        SesBays(
-            names=AHCI,
-            identifier=SECOND_AHCI,
-            side=Side.FRONT,
-            slots=MappingProxyType({1: 0, 2: 1, 3: 3, 4: 4}),
-            can_identify=False,
-        ),
-        SesBays(
-            names=AHCI,
-            identifier=FIRST_AHCI,
-            side=Side.FRONT,
-            slots=in_order(range(5, 8), first_slot=0),
-            can_identify=False,
-        ),
+        replace(SECOND_AHCI, slots=MappingProxyType({1: 0, 2: 1, 3: 3, 4: 4})),
+        replace(FIRST_AHCI, slots=in_order(range(5, 8), first_slot=0)),
     ),
     rackmount=False,
 )
 
 MINI_3_0_X_PLUS = Controller(
     models=("MINI-3.0-X+",),
-    bays=(
-        SesBays(
-            names=AHCI,
-            identifier=FIRST_AHCI,
-            side=Side.FRONT,
-            slots=in_order(range(1, 8), first_slot=0),
-            can_identify=False,
-        ),
-    ),
+    bays=(replace(FIRST_AHCI, slots=in_order(range(1, 8), first_slot=0)),),
     rackmount=False,
 )
 MINI_3_0_XL_PLUS = Controller(
     models=("MINI-3.0-XL+",),
     bays=(
-        SesBays(
-            names=AHCI,
-            identifier=SECOND_AHCI,
-            side=Side.FRONT,
-            slots=MappingProxyType({1: 5, 10: 4}),
-            can_identify=False,
-        ),
-        SesBays(
-            names=AHCI,
-            identifier=FIRST_AHCI,
-            side=Side.FRONT,
-            slots=in_order(range(2, 10), first_slot=0),
-            can_identify=False,
-        ),
+        replace(SECOND_AHCI, slots=MappingProxyType({1: 5, 10: 4})),
+        replace(FIRST_AHCI, slots=in_order(range(2, 10), first_slot=0)),
     ),
     rackmount=False,
 )
@@ -135,19 +72,7 @@ MINI_3_0_XL_PLUS = Controller(
 MINI_R = Controller(
     models=("MINI-R",),
     bays=(
-        SesBays(
-            names=AHCI,
-            identifier=FIRST_AHCI,
-            side=Side.FRONT,
-            slots=in_order(range(1, 9), first_slot=0),
-            can_identify=False,
-        ),
-        SesBays(
-            names=AHCI,
-            identifier=SECOND_AHCI,
-            side=Side.FRONT,
-            slots=in_order(range(9, 13), first_slot=3),
-            can_identify=False,
-        ),
+        replace(FIRST_AHCI, slots=in_order(range(1, 9), first_slot=0)),
+        replace(SECOND_AHCI, slots=in_order(range(9, 13), first_slot=3)),
     ),
 )

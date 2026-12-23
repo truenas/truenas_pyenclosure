@@ -1,3 +1,11 @@
+truenas-pyenclosure (0.9.1-0~truenas+1) unstable; urgency=medium
+
+  * Remove Order from the platform entries and is_overall from the SES
+    elements.
+  * Leave the documents of a JBOF out of the public capture of a system.
+
+ -- caleb <yocalebo@gmail.com>  Wed, 23 Dec 2026 00:00:00 +0000
+
 truenas-pyenclosure (0.9.0-0~truenas+1) unstable; urgency=medium
 
   * Set up the network ports of an ES24N, restart its network cards and turn

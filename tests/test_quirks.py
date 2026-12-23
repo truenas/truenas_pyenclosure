@@ -3,11 +3,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from tests.support import CAPTURES, load_snapshot
+from tests.support import CAPTURES, change, change_elements, change_slot, load_snapshot
 from truenas_pyenclosure.constants import ElementType
 from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, Controller, Quirk, SesBays, quirks
 from truenas_pyenclosure.platforms.ahci import SECOND_AHCI
@@ -15,20 +14,11 @@ from truenas_pyenclosure.platforms.jbods import ES60G2
 from truenas_pyenclosure.platforms.r_series import R60
 from truenas_pyenclosure.resolve import Enclosure, find_controller, resolve, resolve_controller, resolve_jbods
 from truenas_pyenclosure.ses import Element
-from truenas_pyenclosure.snapshot import EnclosureDevice, Snapshot
+from truenas_pyenclosure.snapshot import Snapshot
 
 
-def change_elements(snapshot: Snapshot, edit: Callable[[Element], Element]) -> Snapshot:
-    devices = tuple(
-        replace(device, ses=replace(device.ses, elements=tuple(edit(element) for element in device.ses.elements)))
-        for device in snapshot.devices
-    )
-    return replace(snapshot, devices=devices)
-
-
-def change_slot(device: EnclosureDevice, slot: int, **values: Any) -> EnclosureDevice:
-    elements = tuple(replace(element, **values) if element.slot == slot else element for element in device.ses.elements)
-    return replace(device, ses=replace(device.ses, elements=elements))
+def change_all_elements(snapshot: Snapshot, edit: Callable[[Element], Element]) -> Snapshot:
+    return replace(snapshot, devices=tuple(change_elements(device, edit) for device in snapshot.devices))
 
 
 def without_current(element: Element) -> Element:
@@ -108,7 +98,7 @@ def test_a_quirk_changes_only_its_own_platform() -> None:
 
 def with_marked_slots(snapshot: Snapshot) -> Snapshot:
     """Return the snapshot with a different status, text and drive in each slot of an SES device."""
-    snapshot = change_elements(
+    snapshot = change_all_elements(
         snapshot,
         lambda element: (
             element
@@ -164,11 +154,8 @@ def test_the_light_of_bays_4_and_8_of_a_v1xx_is_on_the_slot_of_the_drive(
     enclosure = resolve(snapshot).enclosures[0]
     assert enclosure.device is not None
     address = enclosure.device.address
-    devices = tuple(
-        change_slot(device, slot, status=0x01000200) if device.address == address else device
-        for device in snapshot.devices
-    )
-    enclosure = resolve(replace(snapshot, devices=devices)).enclosures[0]
+    changed = change(snapshot, address, lambda device: change_slot(device, slot, status=0x01000200))
+    enclosure = resolve(changed).enclosures[0]
     assert [bay.number for bay in enclosure.bays if bay.light_is_on] == [bay_with_light]
     assert [bay.number for bay in enclosure.bays if bay.status == 0x01000200] == [bay_with_status]
 
@@ -178,11 +165,8 @@ def test_a_bay_is_not_shown_when_the_slot_of_its_status_is_unsupported(slot: int
     snapshot = load_snapshot("v160")
     (v160,) = resolve(snapshot).enclosures
     assert v160.device is not None
-    address = v160.device.address
-    devices = tuple(
-        change_slot(device, slot, status=0) if device.address == address else device for device in snapshot.devices
-    )
-    (after,) = resolve(replace(snapshot, devices=devices)).enclosures
+    changed = change(snapshot, v160.device.address, lambda device: change_slot(device, slot, status=0))
+    (after,) = resolve(changed).enclosures
     assert {bay.number for bay in v160.bays} - {bay.number for bay in after.bays} == {hidden}
 
 
@@ -190,7 +174,7 @@ def test_a_bay_is_not_shown_when_the_slot_of_its_status_does_not_exist() -> None
     snapshot = replace(load_snapshot("mini_r"), product_name="TRUENAS-MINI-3.0-X", product_version="")
     devices = tuple(
         replace(device, ses=replace(device.ses, elements=tuple(e for e in device.ses.elements if e.slot != 3)))
-        if device.ses.identifier == SECOND_AHCI
+        if device.ses.identifier == SECOND_AHCI.identifier
         else device
         for device in snapshot.devices
     )
@@ -202,7 +186,7 @@ def test_a_bay_is_not_shown_when_the_slot_of_its_status_does_not_exist() -> None
 def test_no_current_from_5_v_is_a_false_alarm_on_an_es60g2(capture_name: str) -> None:
     snapshot = load_snapshot(capture_name)
     assert [false_alarms(enclosure) for enclosure in resolve(snapshot).enclosures if false_alarms(enclosure)] == []
-    snapshot = change_elements(snapshot, without_current)
+    snapshot = change_all_elements(snapshot, without_current)
     # An ES102 has sensors with the same names, and there the alarm is real.
     assert {enclosure.model: false_alarms(enclosure) for enclosure in resolve(snapshot).enclosures} == {
         enclosure.model: ["CURR IOM A 5V", "CURR IOM B 5V"] if enclosure.model == "ES60G2" else []
@@ -226,7 +210,7 @@ def test_no_current_from_5_v_is_a_false_alarm_on_an_es60g2(capture_name: str) ->
     ],
 )
 def test_other_alarms_of_an_es60g2_are_real(name: str, kind: int, status: int) -> None:
-    snapshot = change_elements(
+    snapshot = change_all_elements(
         load_snapshot("h20"),
         lambda element: replace(element, kind=kind, status=status) if element.descriptor == name else element,
     )

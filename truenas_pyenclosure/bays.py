@@ -10,14 +10,13 @@ from truenas_pyenclosure.platforms.types import (
     CommandLights,
     Controller,
     NvmeBays,
-    Order,
     Quirk,
     RegisterLights,
     SesBays,
     Side,
 )
 from truenas_pyenclosure.ses.device import Element
-from truenas_pyenclosure.ses.elements import element_reading, reading_text, status_text
+from truenas_pyenclosure.ses.elements import TYPE_NAMES, element_reading, reading_text, status_text
 from truenas_pyenclosure.snapshot.types import EnclosureDevice, Snapshot
 
 __all__ = (
@@ -44,7 +43,7 @@ __all__ = (
     "slots_without_bay",
 )
 
-SLOT_KIND = "Array Device Slot"
+SLOT_KIND = TYPE_NAMES[ElementType.ARRAY_DEVICE_SLOT]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -143,7 +142,7 @@ def hba_address(device: EnclosureDevice) -> str:
 
 
 def have_different_hbas(group: SesBays, devices: Iterable[EnclosureDevice]) -> bool:
-    return group.order is Order.HBA and len({hba_address(device) for device in devices}) > 1
+    return group.hbas is not None and len({hba_address(device) for device in devices}) > 1
 
 
 def select_devices(
@@ -167,13 +166,13 @@ def can_tell_apart(group: SesBays, devices: Sequence[EnclosureDevice]) -> bool:
     """Tell if it is known which of `devices` has which bays of `group`."""
     if len(devices) != group.devices:
         return False
-    if group.order is None or have_different_hbas(group, devices):
+    if group.position is None or have_different_hbas(group, devices):
         return True
     return len({device.ses.identifier for device in devices}) == len(devices)
 
 
 def devices_at_position(group: SesBays, devices: Sequence[EnclosureDevice]) -> tuple[EnclosureDevice, ...]:
-    """Return the devices that have the bays of `group` when an order says which device is first.
+    """Return the devices that have the bays of `group` when it has a position.
 
     `enclosure2.query` takes the later one of two devices that have the same identifier. It gives the bays at position 0
     to a device that is one too many. Such a device is first in the result, because the last part with bay 1 gets the
@@ -185,7 +184,7 @@ def devices_at_position(group: SesBays, devices: Sequence[EnclosureDevice]) -> t
     elif group.hbas == tuple(hba_address(device) for device in reversed(in_order)):
         in_order.reverse()
     too_many = devices[group.devices :] if group.position == 0 else ()
-    return (*too_many, *in_order[group.position : group.position + 1])
+    return (*too_many, *(device for position, device in enumerate(in_order) if position == group.position))
 
 
 def is_unsupported(element: Element) -> bool:
@@ -303,14 +302,14 @@ def ses_parts(
     devices = select_devices(group, snapshot.devices, model, problems)
     if group.devices > 1 and not group.allow_missing and not can_tell_apart(group, devices):
         return [Part(device=device, slots=slots_without_bay(device)) for device in devices]
-    if group.devices > 1 and group.order is None:
+    if group.devices > 1 and group.position is None:
         slots: dict[str, dict[int, Bay]] = {}
         for bay in ses_bays(group, devices, model, problems, controller.quirks, shows_unnamed=shows_unnamed):
             if bay.ses_slot is not None:
                 slots.setdefault(bay.ses_slot.device.address, {})[bay.number] = bay
         # A V160 has a device without slots, and enclosure2.query does not show it.
         return [Part(device=device, slots=slots[device.address]) for device in devices if device.address in slots]
-    if group.order is not None:
+    if group.position is not None:
         devices = devices_at_position(group, devices)
     is_first = group.allow_missing and group.position == 0
     parts = []
