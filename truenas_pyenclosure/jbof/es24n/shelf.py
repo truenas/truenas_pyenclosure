@@ -12,7 +12,10 @@ from truenas_pyenclosure.jbof.es24n.resolve import MODEL, is_es24n
 from truenas_pyenclosure.jbof.types import ShelfCapture
 from truenas_pyenclosure.redfish import RedfishClient
 
-__all__ = ("CHASSIS", "DOCUMENTS", "Es24nShelf", "ROOT", "log_in", "open_es24n")
+__all__ = ("Answer", "CHASSIS", "DOCUMENTS", "Es24nShelf", "ROOT", "ask_iom", "log_in", "open_es24n")
+
+# The client of an IOM with what `log_in` returned for it, or the reason why it did not work
+Answer = tuple[RedfishClient, dict[str, Any], dict[str, Any]] | Exception
 
 ROOT = "/redfish/v1"
 CHASSIS = f"{ROOT}/Chassis/2U24"
@@ -80,23 +83,24 @@ def log_in(client: RedfishClient) -> tuple[dict[str, Any], dict[str, Any]]:
     return root, chassis
 
 
+def ask_iom(client: RedfishClient, answers: SimpleQueue[Answer]) -> None:
+    """Log in to one IOM and always give an answer, because `open_es24n` waits for it."""
+    try:
+        answers.put((client, *log_in(client)))
+    except Exception as error:
+        answers.put(error)
+
+
 def open_es24n(addresses: Sequence[str], user: str, password: str) -> Es24nShelf:
     """Ask all IOMs at the same time and use the one that answers first.
 
-    An IOM that is dead costs no time, because nothing waits for its thread. The thread is a daemon, so it also does not
-    stop the program from ending.
+    Nothing joins the thread of an IOM that is dead, because each call would then wait for it. The thread ends by itself
+    after the timeout of the client. It is a daemon, so it also does not stop the program from ending.
     """
     clients = tuple(RedfishClient(address=address, user=user, password=password) for address in addresses)
-    answers: SimpleQueue[tuple[RedfishClient, dict[str, Any], dict[str, Any]] | Exception] = SimpleQueue()
-
-    def ask(client: RedfishClient) -> None:
-        try:
-            answers.put((client, *log_in(client)))
-        except Exception as error:
-            answers.put(error)
-
+    answers: SimpleQueue[Answer] = SimpleQueue()
     for client in clients:
-        Thread(target=ask, args=(client,), daemon=True).start()
+        Thread(target=ask_iom, args=(client, answers), daemon=True).start()
     errors = []
     for _ in clients:
         answer = answers.get()

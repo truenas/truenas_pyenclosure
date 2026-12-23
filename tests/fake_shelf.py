@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from base64 import b64encode
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 import contextlib
+from functools import partial
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -16,7 +17,20 @@ from tests.support import JBOF_CAPTURES
 from truenas_pyenclosure import redfish
 from truenas_pyenclosure.jbof.es24n.shelf import CHASSIS, DOCUMENTS, ROOT
 
-__all__ = ("FIRST", "Iom", "Network", "PASSWORD", "SECOND", "SILENCE", "USER", "fake_network", "read_documents")
+__all__ = (
+    "FIRST",
+    "FakeConnection",
+    "Iom",
+    "IomHandler",
+    "IomServer",
+    "Network",
+    "PASSWORD",
+    "SECOND",
+    "SILENCE",
+    "USER",
+    "fake_network",
+    "read_documents",
+)
 
 FIRST, SECOND = "192.0.2.1", "192.0.2.2"
 USER, PASSWORD = "Admin", "secret"
@@ -57,26 +71,32 @@ class Iom:
     @contextlib.contextmanager
     def serve(self) -> Iterator[int]:
         """Answer requests on a port of this computer."""
-        iom = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:
-                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-                status, answer = iom.answer(self.command, self.path, self.headers.get("Authorization"), body)
-                self.send_response(status)
-                self.send_header("Content-Length", str(len(answer)))
-                self.end_headers()
-                self.wfile.write(answer)
-
-            do_POST = do_GET
-
-            def log_message(self, format: str, *args: Any) -> None:
-                pass
-
-        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        with IomServer(("127.0.0.1", 0), IomHandler) as server:
+            server.iom = self
             Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             yield server.server_port
             server.shutdown()
+
+
+class IomServer(ThreadingHTTPServer):
+    iom: Iom
+
+
+class IomHandler(BaseHTTPRequestHandler):
+    server: IomServer
+
+    def do_GET(self) -> None:
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        status, answer = self.server.iom.answer(self.command, self.path, self.headers.get("Authorization"), body)
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+
+    do_POST = do_GET
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
 
 
 class Network:
@@ -94,34 +114,31 @@ class Network:
         self.ports[address] = self.exit_stack.enter_context(iom.serve())
         return iom
 
-    def connection(self) -> Callable[..., http.client.HTTPConnection]:
-        network = self
 
-        class Connection(http.client.HTTPConnection):
-            """A connection without TLS, because the standard library cannot make a certificate."""
+class FakeConnection(http.client.HTTPConnection):
+    """A connection without TLS, because the standard library cannot make a certificate."""
 
-            def __init__(self, host: str, port: int, *, timeout: float, context: ssl.SSLContext) -> None:
-                assert port == 443
-                network.contexts.append(context)
-                self.address = host
-                super().__init__("127.0.0.1", network.ports.get(host, 0), timeout=timeout)
+    def __init__(self, network: Network, host: str, port: int, *, timeout: float, context: ssl.SSLContext) -> None:
+        assert port == 443
+        network.contexts.append(context)
+        self.network = network
+        self.address = host
+        super().__init__("127.0.0.1", network.ports.get(host, 0), timeout=timeout)
 
-            def connect(self) -> None:
-                if self.address in network.silent:
-                    network.done.wait(SILENCE)
-                    raise TimeoutError("timed out")
-                if self.address not in network.ports:
-                    raise ConnectionRefusedError("refused")
-                super().connect()
-
-        return Connection
+    def connect(self) -> None:
+        if self.address in self.network.silent:
+            self.network.done.wait(SILENCE)
+            raise TimeoutError("timed out")
+        if self.address not in self.network.ports:
+            raise ConnectionRefusedError("refused")
+        super().connect()
 
 
 @contextlib.contextmanager
 def fake_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[Network]:
     with contextlib.ExitStack() as exit_stack:
         network = Network(exit_stack)
-        monkeypatch.setattr(redfish, "HTTPSConnection", network.connection())
-        monkeypatch.setattr(http.client, "HTTPSConnection", network.connection())
+        monkeypatch.setattr(redfish, "HTTPSConnection", partial(FakeConnection, network))
+        monkeypatch.setattr(http.client, "HTTPSConnection", partial(FakeConnection, network))
         yield network
         network.done.set()

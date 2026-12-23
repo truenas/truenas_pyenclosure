@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import socket
 import ssl
-from threading import Thread
+from threading import Event, Thread
 import time
 
 import pytest
@@ -98,6 +98,17 @@ def test_an_address_without_a_device_is_an_error(network: Network, client: Redfi
         client.get(ROOT)
 
 
+def answer_once(server: socket.socket, answer: bytes | None, done: Event) -> None:
+    """Take one connection and send `answer`, or send nothing until the test is done."""
+    connection, _ = server.accept()
+    with connection:
+        connection.recv(65536)
+        if answer is None:
+            done.wait()
+        else:
+            connection.sendall(answer)
+
+
 @pytest.mark.parametrize("answer", (b"", b"garbage\r\n\r\n", b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n{}", None))
 def test_a_broken_answer_is_an_error(
     answer: bytes | None, network: Network, client: RedfishClient, monkeypatch: pytest.MonkeyPatch
@@ -106,17 +117,7 @@ def test_a_broken_answer_is_an_error(
     monkeypatch.setattr(redfish, "TIMEOUT", 0.2 if answer is None else 5)
     with socket.create_server(("127.0.0.1", 0)) as server:
         network.ports[FIRST] = server.getsockname()[1]
-
-        def serve() -> None:
-            connection, _ = server.accept()
-            with connection:
-                connection.recv(65536)
-                if answer is None:
-                    network.done.wait()
-                else:
-                    connection.sendall(answer)
-
-        thread = Thread(target=serve)
+        thread = Thread(target=answer_once, args=(server, answer, network.done))
         thread.start()
         start = time.monotonic()
         with pytest.raises(NoAnswerError, match=f"{FIRST}: GET {ROOT}: ."):

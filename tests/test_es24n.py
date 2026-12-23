@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 import copy
+from functools import partial
 import json
 from pathlib import Path
 from threading import Thread
@@ -170,13 +171,10 @@ def test_the_texts_of_the_sensors(documents: dict[str, Any]) -> None:
     assert power_supplies == [("PSU1,M,,,,1600W", None), (",,,,V", "Normal")]
 
 
-def remove(*keys: str) -> Callable[[dict[str, Any]], None]:
-    def edit(documents: dict[str, Any]) -> None:
-        for key in keys[:-1]:
-            documents = documents[key]
-        del documents[keys[-1]]
-
-    return edit
+def remove(documents: dict[str, Any], *, keys: tuple[str, ...]) -> None:
+    for key in keys[:-1]:
+        documents = documents[key]
+    del documents[keys[-1]]
 
 
 def add_a_bay(documents: dict[str, Any]) -> None:
@@ -190,10 +188,10 @@ def remove_a_status(documents: dict[str, Any]) -> None:
 @pytest.mark.parametrize(
     "edit",
     (
-        remove("drives", "Members"),
-        remove("power", "PowerSupplies"),
-        remove("thermal", "Fans", "Members"),
-        remove("sensors"),
+        partial(remove, keys=("drives", "Members")),
+        partial(remove, keys=("power", "PowerSupplies")),
+        partial(remove, keys=("thermal", "Fans", "Members")),
+        partial(remove, keys=("sensors",)),
         add_a_bay,
         remove_a_status,
     ),
@@ -306,21 +304,22 @@ def test_a_shelf_without_an_identifier_is_an_error(network: Network, documents: 
         open_shelf(FIRST)
 
 
-def test_a_bug_does_not_stop_the_caller_forever(network: Network, monkeypatch: pytest.MonkeyPatch) -> None:
-    def fail(chassis: Mapping[str, Any]) -> bool:
-        raise RuntimeError("a bug")
+def fail(chassis: Mapping[str, Any]) -> bool:
+    raise RuntimeError("a bug")
 
+
+def open_and_save_error(errors: list[str]) -> None:
+    try:
+        open_shelf(FIRST)
+    except RuntimeError as error:
+        errors.append(str(error))
+
+
+def test_a_bug_does_not_stop_the_caller_forever(network: Network, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(es24n, "is_es24n", fail)
     network.add(FIRST)
-    errors = []
-
-    def call() -> None:
-        try:
-            open_shelf(FIRST)
-        except RuntimeError as error:
-            errors.append(str(error))
-
-    thread = Thread(target=call, daemon=True)
+    errors: list[str] = []
+    thread = Thread(target=open_and_save_error, args=(errors,), daemon=True)
     thread.start()
     thread.join(SILENCE)
     assert errors == ["a bug"]
