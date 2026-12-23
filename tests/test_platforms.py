@@ -141,7 +141,8 @@ def code_without_texts(path: Path) -> str:
 
 def test_only_the_entries_have_the_name_of_a_model() -> None:
     for path in PACKAGE.rglob("*.py"):
-        if path.relative_to(PACKAGE).parts[0] != "platforms":
+        # The name of a JBOF has the name of a JBOD in it. `test_jbof.py` checks the files of the JBOFs.
+        if path.relative_to(PACKAGE).parts[0] not in ("platforms", "jbof"):
             code = code_without_texts(path).lower()
             for model in MODELS:
                 assert model.lower() not in code, f"{path}: {model}"

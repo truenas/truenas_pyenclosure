@@ -13,6 +13,7 @@ __all__ = (
     "parse_capture",
     "parse_enclosures",
     "parse_pci_devices",
+    "parse_rdma_drives",
     "parse_slots",
     "slot_directories",
 )
@@ -133,6 +134,20 @@ def parse_pci_devices(capture: Capture) -> dict[str, PciDevice]:
                 acpi_path=file_text(capture, f"{directory}/firmware_node/path") or None,
             )
     return devices
+
+
+def parse_rdma_drives(capture: Capture) -> dict[str, str | None]:
+    """Return the drive of each NVMe controller that is connected through RDMA by its serial number.
+
+    The drive is namespace 1. It is `None` when the controller does not have it.
+    """
+    drives: dict[str, str | None] = {}
+    for name, path in links_in(capture, "class/nvme").items():
+        directory, drive = f"class/nvme/{name}", f"{name}n1"
+        serial = file_text(capture, f"{directory}/serial")
+        if serial and file_text(capture, f"{directory}/transport") == "rdma":
+            drives[serial] = drive if capture.links.get(f"class/block/{drive}") == f"{path}/{drive}" else None
+    return drives
 
 
 def parse_capture(capture: Capture) -> Snapshot:

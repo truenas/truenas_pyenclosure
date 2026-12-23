@@ -23,13 +23,14 @@ and a reason and belongs only to the platforms that list it.
 ## Scope
 
 The library knows the hardware. It does not know the middleware API, the labels of the user, the alerts, the licenses
-or the two nodes of an HA system. It does not support the ES24N, because that shelf needs the network and credentials.
+or the two nodes of an HA system. It does not store the addresses and the passwords of a JBOF.
 
 ## Requirements
 
 - Python 3.13 or later
 - Linux with the `ses` and `sg` drivers
 - Root, to open the devices of the enclosures and the BMC
+- The addresses and a login, only for a JBOF
 
 The library uses the Python standard library, [truenas_pydisk](https://github.com/truenas/truenas_pydisk) and
 [truenas_pyipmi](https://github.com/truenas/truenas_pyipmi). The last two are not on PyPI, so install them from their
@@ -48,6 +49,8 @@ repositories.
 | `truenas_pyenclosure.nvme_bays` | Find the drives of the bays that have no SES device |
 | `truenas_pyenclosure.resolve` | Make the enclosures from a snapshot and the platform entries |
 | `truenas_pyenclosure.identify` | Turn the identify light of a bay on or off |
+| `truenas_pyenclosure.jbof` | Read a JBOF and turn on its lights, with one directory for each product |
+| `truenas_pyenclosure.redfish` | Send a request to a device that speaks Redfish |
 
 ## Find the enclosures
 
@@ -86,6 +89,7 @@ wrong.
 | V-series | V140, V160, V260, V280 |
 | X-series | X10, X20 |
 | JBODs | ES12, ES24, ES24F, ES60, ES60G2, ES60G3, ES102, ES102G2 |
+| JBOFs | ES24N |
 
 ## Turn on a light
 
@@ -100,6 +104,25 @@ set_identify(bay, on=False)
 `set_identify` raises `NoLightError` when the bay has no light. It raises `LightRefusedError` when the BMC of one
 controller of an HA system does not let it change the light, and then the other controller must do it.
 [docs/identify.md](docs/identify.md) explains how the light of each platform works.
+
+## Read a JBOF
+
+A JBOF is a shelf with NVMe drives that is connected through the network. It is not in the result of `resolve`, because
+it needs a login.
+
+```python
+from truenas_pyenclosure.jbof import open_jbof, resolve_jbof
+from truenas_pyenclosure.snapshot import rdma_drives
+
+shelf = open_jbof(("192.0.2.1", "192.0.2.2"), "Admin", "password")
+capture = shelf.read()
+enclosure = resolve_jbof(capture, rdma_drives(), identifier=capture.identifier)
+shelf.set_identify(7, on=True)
+```
+
+The result is an `Enclosure` with the same bays and sensors as for any other enclosure. Each problem of the shelf is a
+`JbofError`, and a dead shelf, a wrong password and a refused request have different classes.
+[docs/jbof.md](docs/jbof.md) explains how a JBOF works and how to add a new one.
 
 ## Take a snapshot
 
@@ -163,7 +186,8 @@ It sends only read commands and does not change the system. It saves:
 - the SES pages 0x00, 0x01, 0x02, 0x07 and 0x0A of each enclosure
 - the slots, disks, NVMe controllers, PCI slots, PCI devices and ACPI paths from sysfs
 - the product name and the BIOS version, but no serial number of the system
-- the answer of `enclosure2.query`, with the status page from before and after it
+- the documents of each JBOF, and the serial numbers of the drives that are connected through RDMA
+- the answer of `enclosure2.query`, with the status page and the documents from before and after it
 
 It prints each problem that it finds and saves the rest.
 
@@ -197,6 +221,15 @@ python3 -m tools.scrub m60.json tests/captures/m60.json
 
 A private value has the same replacement in each place where it appears. `tests/captures` has one file for each
 platform, and the tests check each bay of each file against the answer of middleware.
+
+`tools/scrub_jbof.py` makes a second file from the same capture. It has only the JBOFs and nothing about the system to
+which they are connected.
+
+```sh
+python3 -m tools.scrub_jbof f100.json tests/captures/jbof/es24n.json
+```
+
+It keeps only the parts of a document that the library needs. It replaces the serial numbers and the UUIDs.
 
 ## Checks
 

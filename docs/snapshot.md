@@ -36,6 +36,8 @@ The library also reads the SES pages of each device in `class/enclosure` through
 The library does not read the `locate` file of a slot. The kernel sends a command to the enclosure each time that
 somebody reads this file. SES page `0x02` has the state of all lights in one command.
 
+A JBOF is not in a snapshot, because it is on the network and needs a login. [jbof.md](jbof.md) explains how it is read.
+
 ## Systems with many drives
 
 A system can have more than 1,000 drives in many JBODs, so the time to read the machine is important.

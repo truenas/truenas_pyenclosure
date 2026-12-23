@@ -1,0 +1,298 @@
+{
+"format": 1,
+"truenas_version": "27.0.0",
+"problems": [],
+"files": {"class/nvme/nvme1/transport": "rdma\n", "class/nvme/nvme1/serial": "\n"},
+"links": {"class/nvme/nvme1": "devices/virtual/nvme-fabrics/ctl/nvme1"},
+"pages": {},
+"jbofs": {
+"00000000-0000-0000-0000-000000000001": {
+"root": {"Id": "RootService", "Name": "Root Service", "Product": "ves-vds2249r-RFlex", "RedfishVersion": "1.16.0", "UUID": "00000000-0000-0000-0000-000000000001"},
+"chassis": {"Id": "2U24", "LocationIndicatorActive": false, "Manufacturer": "Viking Enterprise Solutions", "Model": "VDS2249R2-CH-01", "Name": "NVMe-oF JBOF Enclosure", "SerialNumber": "X000000000000001"},
+"drives": {
+"Members": [
+{"Id": "1", "LocationIndicatorActive": false, "Name": "Slot01", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "2", "LocationIndicatorActive": false, "Name": "Slot02", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "3", "LocationIndicatorActive": false, "Name": "Slot03", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "4", "LocationIndicatorActive": false, "Name": "Slot04", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "5", "LocationIndicatorActive": false, "Name": "Slot05", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "6", "LocationIndicatorActive": false, "Name": "Slot06", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "7", "LocationIndicatorActive": false, "Name": "Slot07", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "8", "LocationIndicatorActive": false, "Name": "Slot08", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "9", "LocationIndicatorActive": false, "Name": "Slot09", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "10", "LocationIndicatorActive": false, "Name": "Slot10", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "11", "LocationIndicatorActive": false, "Name": "Slot11", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "12", "LocationIndicatorActive": false, "Name": "Slot12", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "13", "LocationIndicatorActive": false, "Name": "Slot13", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "14", "LocationIndicatorActive": false, "Name": "Slot14", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "15", "LocationIndicatorActive": false, "Name": "Slot15", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "16", "LocationIndicatorActive": false, "Name": "Slot16", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "17", "LocationIndicatorActive": false, "Name": "Slot17", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "18", "LocationIndicatorActive": false, "Name": "Slot18", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "19", "LocationIndicatorActive": false, "Name": "Slot19", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "20", "LocationIndicatorActive": false, "Name": "Slot20", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "21", "LocationIndicatorActive": false, "Name": "Slot21", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "22", "LocationIndicatorActive": false, "Name": "Slot22", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "23", "LocationIndicatorActive": false, "Name": "Slot23", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "24", "LocationIndicatorActive": false, "Name": "Slot24", "Status": {"Health": "OK", "State": "Absent"}}
+],
+"Name": "Drive Collection"
+},
+"power": {
+"Id": "PowerSubsystem",
+"Name": "Power Subsystem for Chassis",
+"PowerSupplies": {
+"Members": [
+{"FirmwareVersion": "A02", "Id": "PSU1", "LineInputStatus": "Normal", "Manufacturer": "3Y POWER", "Model": "YSEF1600EM-2A01P10", "Name": "PSU1", "PowerCapacityWatts": 1600, "SerialNumber": "X000000000000000002", "Status": {"Health": "OK", "State": "Enabled"}},
+{"FirmwareVersion": "A02", "Id": "PSU2", "LineInputStatus": "Normal", "Manufacturer": "3Y POWER", "Model": "YSEF1600EM-2A01P10", "Name": "PSU2", "PowerCapacityWatts": 1600, "SerialNumber": "X000000000000000003", "Status": {"Health": "OK", "State": "Enabled"}}
+]
+}
+},
+"sensors": {
+"Members": [
+{"Id": "Fan1", "Name": "Fan1", "Reading": 9888.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan2", "Name": "Fan2", "Reading": 9888.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan3", "Name": "Fan3", "Reading": 9856.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan4", "Name": "Fan4", "Reading": 9920.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan5", "Name": "Fan5", "Reading": 9952.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan6", "Name": "Fan6", "Reading": 9888.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "FanPSU1", "Name": "FanPSU1", "Reading": 8852.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "FanPSU2", "Name": "FanPSU2", "Reading": 8829.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "TempPSU1Temp1", "Name": "TempPSU1Temp1", "Reading": 29.0, "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "TempPSU2Temp1", "Name": "TempPSU2Temp1", "Reading": 29.0, "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "VoltPS1Vin", "Name": "VoltPS1Vin", "Reading": 210.0, "ReadingType": "Voltage", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "VoltPS2Vin", "Name": "VoltPS2Vin", "Reading": 209.0, "ReadingType": "Voltage", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "TempDrive1", "Name": "Temperature Sensor Drive 1", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive2", "Name": "Temperature Sensor Drive 2", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive3", "Name": "Temperature Sensor Drive 3", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive4", "Name": "Temperature Sensor Drive 4", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive5", "Name": "Temperature Sensor Drive 5", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive6", "Name": "Temperature Sensor Drive 6", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive7", "Name": "Temperature Sensor Drive 7", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive8", "Name": "Temperature Sensor Drive 8", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive9", "Name": "Temperature Sensor Drive 9", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive10", "Name": "Temperature Sensor Drive 10", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive11", "Name": "Temperature Sensor Drive 11", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive12", "Name": "Temperature Sensor Drive 12", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive13", "Name": "Temperature Sensor Drive 13", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive14", "Name": "Temperature Sensor Drive 14", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive15", "Name": "Temperature Sensor Drive 15", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive16", "Name": "Temperature Sensor Drive 16", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive17", "Name": "Temperature Sensor Drive 17", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive18", "Name": "Temperature Sensor Drive 18", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive19", "Name": "Temperature Sensor Drive 19", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive20", "Name": "Temperature Sensor Drive 20", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive21", "Name": "Temperature Sensor Drive 21", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive22", "Name": "Temperature Sensor Drive 22", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive23", "Name": "Temperature Sensor Drive 23", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive24", "Name": "Temperature Sensor Drive 24", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempSensMidplane1", "Name": "Midplane Temp1", "Reading": 25.0, "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "TempSensMidplane2", "Name": "Midplane Temp2", "Reading": 27.0, "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"Health": "OK", "State": "Enabled"}}
+],
+"Name": "Sensor Collection for the 2U24 Chassis"
+},
+"thermal": {
+"Fans": {
+"Members": [
+{"Id": "Fan1", "LocationIndicatorActive": false, "Name": "Fan1", "SpeedPercent": {"SpeedRPM": 9888.0}, "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan2", "LocationIndicatorActive": false, "Name": "Fan2", "SpeedPercent": {"SpeedRPM": 9888.0}, "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan3", "LocationIndicatorActive": false, "Name": "Fan3", "SpeedPercent": {"SpeedRPM": 9856.0}, "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan4", "LocationIndicatorActive": false, "Name": "Fan4", "SpeedPercent": {"SpeedRPM": 9920.0}, "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan5", "LocationIndicatorActive": false, "Name": "Fan5", "SpeedPercent": {"SpeedRPM": 9952.0}, "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan6", "LocationIndicatorActive": false, "Name": "Fan6", "SpeedPercent": {"SpeedRPM": 9888.0}, "Status": {"Health": "OK", "State": "Enabled"}}
+]
+},
+"Id": "ThermalSubsystem",
+"Name": "Thermal Subsystem for Chassis"
+}
+}
+},
+"jbofs_after": {
+"00000000-0000-0000-0000-000000000001": {
+"root": {"Id": "RootService", "Name": "Root Service", "Product": "ves-vds2249r-RFlex", "RedfishVersion": "1.16.0", "UUID": "00000000-0000-0000-0000-000000000001"},
+"chassis": {"Id": "2U24", "LocationIndicatorActive": false, "Manufacturer": "Viking Enterprise Solutions", "Model": "VDS2249R2-CH-01", "Name": "NVMe-oF JBOF Enclosure", "SerialNumber": "X000000000000001"},
+"drives": {
+"Members": [
+{"Id": "1", "LocationIndicatorActive": false, "Name": "Slot01", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "2", "LocationIndicatorActive": false, "Name": "Slot02", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "3", "LocationIndicatorActive": false, "Name": "Slot03", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "4", "LocationIndicatorActive": false, "Name": "Slot04", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "5", "LocationIndicatorActive": false, "Name": "Slot05", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "6", "LocationIndicatorActive": false, "Name": "Slot06", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "7", "LocationIndicatorActive": false, "Name": "Slot07", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "8", "LocationIndicatorActive": false, "Name": "Slot08", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "9", "LocationIndicatorActive": false, "Name": "Slot09", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "10", "LocationIndicatorActive": false, "Name": "Slot10", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "11", "LocationIndicatorActive": false, "Name": "Slot11", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "12", "LocationIndicatorActive": false, "Name": "Slot12", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "13", "LocationIndicatorActive": false, "Name": "Slot13", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "14", "LocationIndicatorActive": false, "Name": "Slot14", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "15", "LocationIndicatorActive": false, "Name": "Slot15", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "16", "LocationIndicatorActive": false, "Name": "Slot16", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "17", "LocationIndicatorActive": false, "Name": "Slot17", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "18", "LocationIndicatorActive": false, "Name": "Slot18", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "19", "LocationIndicatorActive": false, "Name": "Slot19", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "20", "LocationIndicatorActive": false, "Name": "Slot20", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "21", "LocationIndicatorActive": false, "Name": "Slot21", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "22", "LocationIndicatorActive": false, "Name": "Slot22", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "23", "LocationIndicatorActive": false, "Name": "Slot23", "Status": {"Health": "OK", "State": "Absent"}},
+{"Id": "24", "LocationIndicatorActive": false, "Name": "Slot24", "Status": {"Health": "OK", "State": "Absent"}}
+],
+"Name": "Drive Collection"
+},
+"power": {
+"Id": "PowerSubsystem",
+"Name": "Power Subsystem for Chassis",
+"PowerSupplies": {
+"Members": [
+{"FirmwareVersion": "A02", "Id": "PSU1", "LineInputStatus": "Normal", "Manufacturer": "3Y POWER", "Model": "YSEF1600EM-2A01P10", "Name": "PSU1", "PowerCapacityWatts": 1600, "SerialNumber": "X000000000000000002", "Status": {"Health": "OK", "State": "Enabled"}},
+{"FirmwareVersion": "A02", "Id": "PSU2", "LineInputStatus": "Normal", "Manufacturer": "3Y POWER", "Model": "YSEF1600EM-2A01P10", "Name": "PSU2", "PowerCapacityWatts": 1600, "SerialNumber": "X000000000000000003", "Status": {"Health": "OK", "State": "Enabled"}}
+]
+}
+},
+"sensors": {
+"Members": [
+{"Id": "Fan1", "Name": "Fan1", "Reading": 9888.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan2", "Name": "Fan2", "Reading": 9888.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan3", "Name": "Fan3", "Reading": 9856.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan4", "Name": "Fan4", "Reading": 9920.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan5", "Name": "Fan5", "Reading": 9952.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan6", "Name": "Fan6", "Reading": 9888.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "FanPSU1", "Name": "FanPSU1", "Reading": 8852.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "FanPSU2", "Name": "FanPSU2", "Reading": 8829.0, "ReadingType": "Rotational", "ReadingUnits": "RPM", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "TempPSU1Temp1", "Name": "TempPSU1Temp1", "Reading": 29.0, "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "TempPSU2Temp1", "Name": "TempPSU2Temp1", "Reading": 29.0, "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "VoltPS1Vin", "Name": "VoltPS1Vin", "Reading": 210.0, "ReadingType": "Voltage", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "VoltPS2Vin", "Name": "VoltPS2Vin", "Reading": 209.0, "ReadingType": "Voltage", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "TempDrive1", "Name": "Temperature Sensor Drive 1", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive2", "Name": "Temperature Sensor Drive 2", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive3", "Name": "Temperature Sensor Drive 3", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive4", "Name": "Temperature Sensor Drive 4", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive5", "Name": "Temperature Sensor Drive 5", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive6", "Name": "Temperature Sensor Drive 6", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive7", "Name": "Temperature Sensor Drive 7", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive8", "Name": "Temperature Sensor Drive 8", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive9", "Name": "Temperature Sensor Drive 9", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive10", "Name": "Temperature Sensor Drive 10", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive11", "Name": "Temperature Sensor Drive 11", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive12", "Name": "Temperature Sensor Drive 12", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive13", "Name": "Temperature Sensor Drive 13", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive14", "Name": "Temperature Sensor Drive 14", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive15", "Name": "Temperature Sensor Drive 15", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive16", "Name": "Temperature Sensor Drive 16", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive17", "Name": "Temperature Sensor Drive 17", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive18", "Name": "Temperature Sensor Drive 18", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive19", "Name": "Temperature Sensor Drive 19", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive20", "Name": "Temperature Sensor Drive 20", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive21", "Name": "Temperature Sensor Drive 21", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive22", "Name": "Temperature Sensor Drive 22", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive23", "Name": "Temperature Sensor Drive 23", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempDrive24", "Name": "Temperature Sensor Drive 24", "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"State": "Absent"}},
+{"Id": "TempSensMidplane1", "Name": "Midplane Temp1", "Reading": 25.0, "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "TempSensMidplane2", "Name": "Midplane Temp2", "Reading": 27.0, "ReadingType": "Temperature", "ReadingUnits": "C", "Status": {"Health": "OK", "State": "Enabled"}}
+],
+"Name": "Sensor Collection for the 2U24 Chassis"
+},
+"thermal": {
+"Fans": {
+"Members": [
+{"Id": "Fan1", "LocationIndicatorActive": false, "Name": "Fan1", "SpeedPercent": {"SpeedRPM": 9888.0}, "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan2", "LocationIndicatorActive": false, "Name": "Fan2", "SpeedPercent": {"SpeedRPM": 9888.0}, "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan3", "LocationIndicatorActive": false, "Name": "Fan3", "SpeedPercent": {"SpeedRPM": 9856.0}, "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan4", "LocationIndicatorActive": false, "Name": "Fan4", "SpeedPercent": {"SpeedRPM": 9920.0}, "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan5", "LocationIndicatorActive": false, "Name": "Fan5", "SpeedPercent": {"SpeedRPM": 9952.0}, "Status": {"Health": "OK", "State": "Enabled"}},
+{"Id": "Fan6", "LocationIndicatorActive": false, "Name": "Fan6", "SpeedPercent": {"SpeedRPM": 9888.0}, "Status": {"Health": "OK", "State": "Enabled"}}
+]
+},
+"Id": "ThermalSubsystem",
+"Name": "Thermal Subsystem for Chassis"
+}
+}
+},
+"enclosure2_query": [
+{
+"id": "00000000-0000-0000-0000-000000000001",
+"dmi": "00000000-0000-0000-0000-000000000001",
+"model": "ES24N",
+"sg": null,
+"bsg": null,
+"name": "ES24N JBoF Enclosure",
+"controller": false,
+"status": ["OK"],
+"elements": {
+"Array Device Slot": {
+"1": {"descriptor": "Disk #1", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot1", "slot": 1}},
+"2": {"descriptor": "Disk #2", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot2", "slot": 2}},
+"3": {"descriptor": "Disk #3", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot3", "slot": 3}},
+"4": {"descriptor": "Disk #4", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot4", "slot": 4}},
+"5": {"descriptor": "Disk #5", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot5", "slot": 5}},
+"6": {"descriptor": "Disk #6", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot6", "slot": 6}},
+"7": {"descriptor": "Disk #7", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot7", "slot": 7}},
+"8": {"descriptor": "Disk #8", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot8", "slot": 8}},
+"9": {"descriptor": "Disk #9", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot9", "slot": 9}},
+"10": {"descriptor": "Disk #10", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot10", "slot": 10}},
+"11": {"descriptor": "Disk #11", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot11", "slot": 11}},
+"12": {"descriptor": "Disk #12", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot12", "slot": 12}},
+"13": {"descriptor": "Disk #13", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot13", "slot": 13}},
+"14": {"descriptor": "Disk #14", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot14", "slot": 14}},
+"15": {"descriptor": "Disk #15", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot15", "slot": 15}},
+"16": {"descriptor": "Disk #16", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot16", "slot": 16}},
+"17": {"descriptor": "Disk #17", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot17", "slot": 17}},
+"18": {"descriptor": "Disk #18", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot18", "slot": 18}},
+"19": {"descriptor": "Disk #19", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot19", "slot": 19}},
+"20": {"descriptor": "Disk #20", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot20", "slot": 20}},
+"21": {"descriptor": "Disk #21", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot21", "slot": 21}},
+"22": {"descriptor": "Disk #22", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot22", "slot": 22}},
+"23": {"descriptor": "Disk #23", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot23", "slot": 23}},
+"24": {"descriptor": "Disk #24", "status": "Not installed", "value": null, "value_raw": 83886080, "dev": null, "supports_identify_light": true, "is_front": true, "is_rear": false, "is_top": false, "is_internal": false, "drive_bay_light_status": "OFF", "original": {"enclosure_id": "00000000-0000-0000-0000-000000000001", "enclosure_sg": null, "enclosure_bsg": null, "descriptor": "slot24", "slot": 24}}
+},
+"Power Supply": {"PSU1": {"descriptor": "PSU1,YSEF1600EM-2A01P10,X000000000000000002,A02,3Y POWER,1600W", "status": "OK", "value": "Normal", "value_raw": null}, "PSU2": {"descriptor": "PSU2,YSEF1600EM-2A01P10,X000000000000000003,A02,3Y POWER,1600W", "status": "OK", "value": "Normal", "value_raw": null}},
+"Cooling": {
+"Fan1": {"descriptor": "Fan1", "status": "OK", "value": "SpeedRPM=9888.0", "value_raw": null},
+"Fan2": {"descriptor": "Fan2", "status": "OK", "value": "SpeedRPM=9888.0", "value_raw": null},
+"Fan3": {"descriptor": "Fan3", "status": "OK", "value": "SpeedRPM=9856.0", "value_raw": null},
+"Fan4": {"descriptor": "Fan4", "status": "OK", "value": "SpeedRPM=9920.0", "value_raw": null},
+"Fan5": {"descriptor": "Fan5", "status": "OK", "value": "SpeedRPM=9952.0", "value_raw": null},
+"Fan6": {"descriptor": "Fan6", "status": "OK", "value": "SpeedRPM=9888.0", "value_raw": null}
+},
+"Temperature Sensors": {
+"TempPSU1Temp1": {"descriptor": "TempPSU1Temp1", "status": "OK", "value": "29.0 C", "value_raw": null},
+"TempPSU2Temp1": {"descriptor": "TempPSU2Temp1", "status": "OK", "value": "29.0 C", "value_raw": null},
+"TempDrive1": {"descriptor": "Temperature Sensor Drive 1", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive2": {"descriptor": "Temperature Sensor Drive 2", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive3": {"descriptor": "Temperature Sensor Drive 3", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive4": {"descriptor": "Temperature Sensor Drive 4", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive5": {"descriptor": "Temperature Sensor Drive 5", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive6": {"descriptor": "Temperature Sensor Drive 6", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive7": {"descriptor": "Temperature Sensor Drive 7", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive8": {"descriptor": "Temperature Sensor Drive 8", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive9": {"descriptor": "Temperature Sensor Drive 9", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive10": {"descriptor": "Temperature Sensor Drive 10", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive11": {"descriptor": "Temperature Sensor Drive 11", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive12": {"descriptor": "Temperature Sensor Drive 12", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive13": {"descriptor": "Temperature Sensor Drive 13", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive14": {"descriptor": "Temperature Sensor Drive 14", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive15": {"descriptor": "Temperature Sensor Drive 15", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive16": {"descriptor": "Temperature Sensor Drive 16", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive17": {"descriptor": "Temperature Sensor Drive 17", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive18": {"descriptor": "Temperature Sensor Drive 18", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive19": {"descriptor": "Temperature Sensor Drive 19", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive20": {"descriptor": "Temperature Sensor Drive 20", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive21": {"descriptor": "Temperature Sensor Drive 21", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive22": {"descriptor": "Temperature Sensor Drive 22", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive23": {"descriptor": "Temperature Sensor Drive 23", "status": "Not installed", "value": null, "value_raw": null},
+"TempDrive24": {"descriptor": "Temperature Sensor Drive 24", "status": "Not installed", "value": null, "value_raw": null},
+"TempSensMidplane1": {"descriptor": "Midplane Temp1", "status": "OK", "value": "25.0 C", "value_raw": null},
+"TempSensMidplane2": {"descriptor": "Midplane Temp2", "status": "OK", "value": "27.0 C", "value_raw": null}
+},
+"Voltage Sensor": {"VoltPS1Vin": {"descriptor": "VoltPS1Vin", "status": "OK", "value": "210.0", "value_raw": null}, "VoltPS2Vin": {"descriptor": "VoltPS2Vin", "status": "OK", "value": "209.0", "value_raw": null}}
+},
+"rackmount": true,
+"top_loaded": false,
+"front_slots": 24,
+"rear_slots": 0,
+"internal_slots": 0,
+"label": "ES24N JBoF Enclosure"
+}
+]
+}

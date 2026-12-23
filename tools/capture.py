@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import argparse
+from base64 import b64encode
 import ctypes
 import fcntl
+import http.client
 import json
 import os
 from pathlib import Path
 import re
+import ssl
 import subprocess
 import sys
-from typing import TypedDict
+from typing import Any, TypedDict
 
 __all__ = (
     "ACPI_FILES",
@@ -21,6 +24,8 @@ __all__ = (
     "ENCLOSURE_FILES",
     "FORMAT",
     "HOST_FILES",
+    "JBOF_DOCUMENTS",
+    "JBOF_TIMEOUT",
     "NO_SENSE",
     "PAGES",
     "PCI_FILES",
@@ -40,6 +45,8 @@ __all__ = (
     "UNIT_ATTENTION",
     "ask_middleware",
     "main",
+    "read_document",
+    "read_jbofs",
     "read_page",
     "read_pages",
     "read_ses_devices",
@@ -87,6 +94,16 @@ SCSI_FILES = ("model", "rev", "type", "vendor")
 HOST_FILES = ("board_name", "proc_name", "version_fw")
 PCI_FILES = ("class", "device", "firmware_node/path", "subsystem_device", "subsystem_vendor", "vendor")
 ACPI_FILES = ("path",)
+# From truenas_pyenclosure/jbof. This tool sends only GET requests to a JBOF.
+JBOF_DOCUMENTS = {
+    "root": "/redfish/v1",
+    "chassis": "/redfish/v1/Chassis/2U24",
+    "drives": "/redfish/v1/Chassis/2U24/Drives?$expand=*",
+    "power": "/redfish/v1/Chassis/2U24/PowerSubsystem?$expand=*($levels=2)",
+    "sensors": "/redfish/v1/Chassis/2U24/Sensors?$expand=*",
+    "thermal": "/redfish/v1/Chassis/2U24/ThermalSubsystem?$expand=*($levels=2)",
+}
+JBOF_TIMEOUT = 10
 DISK_NAME = re.compile(r"sd[a-z]+|nvme\d+(c\d+)?n\d+")
 
 
@@ -128,6 +145,8 @@ class Capture(TypedDict):
     links: dict[str, str]
     pages: dict[str, dict[str, str]]
     status_after: dict[str, dict[str, str]]
+    jbofs: dict[str, dict[str, Any]]
+    jbofs_after: dict[str, dict[str, Any]]
     enclosure2_query: object
 
 
@@ -195,6 +214,9 @@ def read_sysfs(sysfs: SysfsReader) -> None:
     for name in sysfs.names("class/nvme"):
         sysfs.follow(f"class/nvme/{name}")
         sysfs.read(f"class/nvme/{name}", ("transport",))
+        # A drive in a JBOF has no other sign of its bay than its serial number.
+        if sysfs.files.get(f"class/nvme/{name}/transport", "").strip() == "rdma":
+            sysfs.read(f"class/nvme/{name}", ("serial",))
     for name in sysfs.names("bus/pci/slots"):
         sysfs.read(f"bus/pci/slots/{name}", ("address",))
     for name in sysfs.names("bus/pci/devices"):
@@ -287,18 +309,54 @@ def read_pages(path: Path, name: str, pages: tuple[int, ...], problems: list[str
     return result
 
 
-def ask_middleware(problems: list[str]) -> object:
-    """Return what `enclosure2.query` says now, or `None` when middleware does not answer."""
+def ask_middleware(method: str, problems: list[str]) -> Any:
+    """Return what `method` says now, or `None` when middleware does not answer."""
     try:
-        reply = subprocess.run(
-            ("midclt", "call", "enclosure2.query"), capture_output=True, check=True, text=True, timeout=300
-        )
+        reply = subprocess.run(("midclt", "call", method), capture_output=True, check=True, text=True, timeout=300)
         return json.loads(reply.stdout)
     except subprocess.CalledProcessError as error:
-        problems.append(f"enclosure2.query: {error.stderr.strip()}")
+        problems.append(f"{method}: {error.stderr.strip()}")
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-        problems.append(f"enclosure2.query: {error}")
+        problems.append(f"{method}: {error}")
     return None
+
+
+def read_document(address: str, login: str, path: str) -> Any:
+    """Read one document of a JBOF. Its certificate is not checked, because the JBOF made it itself."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    connection = http.client.HTTPSConnection(address, 443, timeout=JBOF_TIMEOUT, context=context)
+    try:
+        connection.request("GET", path, headers={"Authorization": f"Basic {b64encode(login.encode()).decode()}"})
+        response = connection.getresponse()
+        data = response.read()
+    finally:
+        connection.close()
+    if response.status != http.client.OK:
+        raise OSError(f"HTTP {response.status}")
+    return json.loads(data)
+
+
+def read_jbofs(jbofs: list[dict[str, Any]], problems: list[str]) -> dict[str, dict[str, Any]]:
+    """Return the documents of each JBOF by the UUID that middleware stored for it.
+
+    The second address is only used when the first one does not give all documents.
+    """
+    result = {}
+    for number, jbof in enumerate(jbofs, 1):
+        login = f"{jbof['mgmt_username']}:{jbof['mgmt_password']}"
+        for name in ("mgmt_ip1", "mgmt_ip2"):
+            if not jbof[name]:
+                continue
+            try:
+                result[jbof["uuid"]] = {
+                    document: read_document(jbof[name], login, path) for document, path in JBOF_DOCUMENTS.items()
+                }
+                break
+            except (OSError, ValueError, http.client.HTTPException) as error:
+                problems.append(f"JBOF {number}: {name}: {error!r}")
+    return result
 
 
 def take_capture(root: Path) -> Capture:
@@ -307,10 +365,13 @@ def take_capture(root: Path) -> Capture:
     read_sysfs(sysfs)
     devices = read_ses_devices(sysfs)
     pages = {name: read_pages(root / "dev" / sg, name, PAGES, problems) for name, sg in devices.items()}
-    answer = ask_middleware(problems)
+    shelves = ask_middleware("jbof.query", problems) or []
+    jbofs = read_jbofs(shelves, problems)
+    answer = ask_middleware("enclosure2.query", problems)
     # A fan or a sensor can change between the first read and the answer of middleware. With the status from before
     # and after the answer, a test can accept both values.
     status_after = {name: read_pages(root / "dev" / sg, name, (STATUS_PAGE,), problems) for name, sg in devices.items()}
+    jbofs_after = read_jbofs(shelves, problems)
     try:
         version = (root / "etc/version").read_text().strip()
     except OSError:
@@ -324,6 +385,8 @@ def take_capture(root: Path) -> Capture:
         "links": sysfs.links,
         "pages": pages,
         "status_after": status_after,
+        "jbofs": jbofs,
+        "jbofs_after": jbofs_after,
         "enclosure2_query": answer,
     }
 
@@ -331,7 +394,7 @@ def take_capture(root: Path) -> Capture:
 def main(arguments: list[str] | None = None, root: Path = Path("/")) -> int:
     parser = argparse.ArgumentParser(
         description="Save what the enclosures of this TrueNAS system report and what enclosure2.query says. "
-        "It only reads. The file has SAS addresses and labels, so do not make it public."
+        "It only reads. The file has serial numbers, SAS addresses and labels, so do not make it public."
     )
     parser.add_argument("output", type=Path, help="the JSON file to write, for example m60.json")
     output: Path = parser.parse_args(arguments).output
@@ -346,6 +409,7 @@ def main(arguments: list[str] | None = None, root: Path = Path("/")) -> int:
     print(f"Model: {capture['files'].get('class/dmi/id/product_name', 'unknown').strip()}")
     for name, saved in capture["pages"].items():
         print(f"SES device {name}: pages {' '.join(saved) or 'none'}")
+    print(f"JBOFs: {len(capture['jbofs'])}")
     print(f"enclosure2.query: {len(answer) if isinstance(answer, list) else 'no'} enclosures")
     for problem in capture["problems"]:
         print(f"Problem: {problem}")

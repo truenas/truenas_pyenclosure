@@ -10,12 +10,13 @@ Read `README.md` first. It gives the design, the layout and the check commands.
 ## Design
 
 - Read the machine only in `truenas_pyenclosure/snapshot/take.py`. The code in
-  `truenas_pyenclosure/resolve.py`, `bays.py` and `nvme_bays.py` does no I/O. The code that turns a light on or off
-  is the only other code that talks to the hardware.
+  `truenas_pyenclosure/resolve.py`, `bays.py` and `nvme_bays.py` does no I/O. The only other code that talks to
+  the hardware is the code that turns a light on or off and the code of a JBOF.
 - Only copy in `truenas_pyenclosure/snapshot/take.py`. Put the code that gives a meaning to the copy in
   `truenas_pyenclosure/snapshot/parse.py`, because the captures test that code.
 - Do not write the name of a platform outside `truenas_pyenclosure/platforms`. If shared
   code needs to know something about a platform, add a field to the entry.
+- Keep everything about one JBOF in its own directory in `truenas_pyenclosure/jbof`.
 - Keep the entries free of code. An entry has only data and the quirks that it lists. The code of the quirks is in
   `truenas_pyenclosure/platforms/quirks.py`.
 - Give each bay one slot number. Only a quirk can add a second one.
@@ -94,7 +95,7 @@ Read `README.md` first. It gives the design, the layout and the check commands.
   result of another capture.
 - Do not change the expected result of a capture to make a test pass. Find the reason
   for the difference first.
-- This repository is public. Add a capture only with `tools/scrub.py`, and read the
+- This repository is public. Add a capture only with `tools/scrub.py` or `tools/scrub_jbof.py`, and read the
   result before you commit it. The tool keeps the order of the SAS addresses, because
   the order decides which device is first on some platforms.
 - Do not add a capture that has a product whose name is not in the public middleware

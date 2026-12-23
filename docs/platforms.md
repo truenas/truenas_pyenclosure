@@ -27,6 +27,7 @@ change in one entry can therefore not change a different product.
 |------|---------|
 | Controller | The TrueNAS system itself, such as an M60 |
 | JBOD | A box with only drives that is connected to a controller, such as an ES102. The letters stand for "just a bunch of disks". |
+| JBOF | A box with only NVMe drives that is connected through the network, such as an ES24N. It has no entry here, and [jbof.md](jbof.md) explains it. |
 | Bay | A place for one drive, with the number that the user sees |
 | Slot | The same place, with the number that the SES device or the PCI bus uses |
 | Group | All bays of an enclosure that are found in the same way, and that are on the same side |

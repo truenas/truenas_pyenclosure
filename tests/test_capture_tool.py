@@ -9,7 +9,9 @@ import subprocess
 
 import pytest
 
-from tools.capture import ALLOCATION_LENGTH, SgIoHdr, main, take_capture
+from tests.fake_shelf import FIRST, PASSWORD, SECOND, USER, Network, read_documents
+from tools.capture import ALLOCATION_LENGTH, JBOF_DOCUMENTS, SgIoHdr, main, take_capture
+from truenas_pyenclosure.jbof.es24n.shelf import CHASSIS, DOCUMENTS, ROOT
 
 ENCLOSURE = "devices/pci0000:00/0000:00:01.0/host0/target0:0:8/0:0:8:0"
 DISK = "devices/pci0000:00/0000:00:01.0/host0/target0:0:1/0:0:1:0"
@@ -28,6 +30,7 @@ class FakeSystem:
         self.attention: set[str] = set()
         self.commands: list[bytes] = []
         self.answer = json.dumps(ANSWER)
+        self.jbofs: list[dict[str, str | None]] = []
 
     def write(self, path: str, text: str) -> None:
         full_path = self.root / path
@@ -72,10 +75,11 @@ class FakeSystem:
         return 0
 
     def run(self, command: tuple[str, ...], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        assert command == ("midclt", "call", "enclosure2.query")
+        answers = {"enclosure2.query": self.answer, "jbof.query": json.dumps(self.jbofs)}
+        assert command[:2] == ("midclt", "call")
         if not self.answer:
             raise subprocess.CalledProcessError(1, command, stderr="no middleware\n")
-        return subprocess.CompletedProcess(command, 0, stdout=self.answer, stderr="")
+        return subprocess.CompletedProcess(command, 0, stdout=answers[command[2]], stderr="")
 
 
 @pytest.fixture
@@ -214,5 +218,50 @@ def test_main_saves_the_rest_when_middleware_does_not_answer(system: FakeSystem)
     output = system.root / "m60.json"
     assert main([str(output)], system.root) == 1
     capture = json.loads(output.read_text())
-    assert capture["problems"] == ["enclosure2.query: no middleware"]
+    assert capture["problems"] == ["jbof.query: no middleware", "enclosure2.query: no middleware"]
     assert len(capture["pages"]["0:0:8:0"]) == 5
+
+
+@pytest.fixture
+def jbof(system: FakeSystem) -> dict[str, str | None]:
+    row: dict[str, str | None] = {"uuid": "stored", "mgmt_username": USER, "mgmt_password": PASSWORD}
+    row |= {"mgmt_ip1": FIRST, "mgmt_ip2": SECOND}
+    system.jbofs.append(row)
+    return row
+
+
+def test_the_documents_of_a_jbof_are_the_ones_that_the_library_reads() -> None:
+    assert JBOF_DOCUMENTS == {"root": ROOT, "chassis": CHASSIS} | dict(DOCUMENTS)
+
+
+def test_a_jbof_is_saved_before_and_after_the_answer(
+    system: FakeSystem, jbof: dict[str, str | None], network: Network
+) -> None:
+    iom = network.add(FIRST)
+    capture = take_capture(system.root)
+    assert capture["jbofs"] == capture["jbofs_after"] == {"stored": read_documents()}
+    assert iom.requests == [("GET", path, None) for path in JBOF_DOCUMENTS.values()] * 2
+    assert capture["problems"] == []
+    assert PASSWORD not in json.dumps(capture)
+
+
+def test_the_second_address_of_a_jbof_is_used_when_the_first_one_is_dead(
+    system: FakeSystem, jbof: dict[str, str | None], network: Network
+) -> None:
+    network.add(SECOND)
+    assert take_capture(system.root)["jbofs"] == {"stored": read_documents()}
+    jbof["mgmt_ip2"] = None
+    capture = take_capture(system.root)
+    assert capture["jbofs"] == {}
+    assert all(problem.startswith("JBOF 1: mgmt_ip1: ConnectionRefused") for problem in capture["problems"])
+    assert len(capture["problems"]) == 2
+
+
+def test_the_serial_number_of_a_drive_on_rdma_is_saved(system: FakeSystem) -> None:
+    for name, transport in (("nvme0", "pcie"), ("nvme1", "rdma")):
+        system.write(f"sys/devices/{name}/transport", f"{transport}\n")
+        system.write(f"sys/devices/{name}/serial", "SERIAL\n")
+        system.link(f"class/nvme/{name}", f"devices/{name}")
+    files = take_capture(system.root)["files"]
+    assert files["class/nvme/nvme1/serial"] == "SERIAL\n"
+    assert "class/nvme/nvme0/serial" not in files

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from tests.fake_shelf import Network, fake_network
 from tests.support import CAPTURES
 
 
@@ -19,3 +21,9 @@ def capture_path(request: pytest.FixtureRequest) -> Path:
 def capture(capture_path: Path) -> dict[str, Any]:
     data: dict[str, Any] = json.loads(capture_path.read_text())
     return data
+
+
+@pytest.fixture
+def network(monkeypatch: pytest.MonkeyPatch) -> Iterator[Network]:
+    with fake_network(monkeypatch) as fake:
+        yield fake
