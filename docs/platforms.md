@@ -51,7 +51,8 @@ slots = MappingProxyType({1: 0, 2: 3, 3: 4, 4: 7, 5: 1, 6: 2, 7: 5, 8: 6, 9: 8, 
 ```
 
 The drive, the status and the light of a bay all come from its slot number. There is no second number that somebody
-could forget to change.
+could forget to change. Only a quirk can give a bay the status of a different slot, and [quirks.md](quirks.md) has the
+three bays that need this.
 
 ## How a product is recognized
 

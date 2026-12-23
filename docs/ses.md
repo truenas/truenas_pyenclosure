@@ -106,7 +106,8 @@ The second entry says that element 2 is slot 1.
 ## Which slot number a bay has
 
 The slot number is the most important value in this library. The status, the drive and the light of a bay all come from
-it, so a wrong number shows the wrong drive to the user.
+it, so a wrong number shows the wrong drive to the user. Three bays have a [quirk](quirks.md) that takes the status from
+a different slot.
 
 1. When page `0x0A` has a valid number for a slot, that number is used.
 2. When it has none, the position of the slot is used. The first slot is 0.

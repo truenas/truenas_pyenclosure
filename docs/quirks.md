@@ -19,8 +19,9 @@ that the platform is special, and the reason says why.
 | `OLD_R60_SLOT_NUMBERS` | R60 | The PCI slots of the bays have different numbers on some systems |
 | `NO_CURRENT_IS_CRITICAL` | ES60G2 | A current sensor is critical when nothing is wrong |
 | `BAY_7_HAS_STATUS_OF_SLOT_3` | MINI-3.0-X | Nothing is known to be wrong. `enclosure2.query` takes the drive and the status of bay 7 from different slots. |
+| `BAYS_4_AND_8_SWAP_STATUS` | V140, V160 | Nothing is known to be wrong. `enclosure2.query` takes the drive and the status of bays 4 and 8 from different slots. |
 
-## The two kinds
+## The three kinds
 
 **`change_snapshot` changes what was read.** It is a function that gets the snapshot and returns the snapshot that the
 platform needs. The code after it does not know that there was a change. Only the platform that lists the quirk gets the
@@ -33,6 +34,10 @@ Snapshot  ──►  change_snapshot()  ──►  changed Snapshot  ──►  
 **`is_false_alarm` marks a sensor.** It is a function that gets one element and says if its bad status means nothing.
 The sensor keeps its status, because `enclosure2.query` shows it and its answer must not change.
 `Sensor.is_false_alarm` is true, and an alert must leave the sensor out.
+
+**`status_slots` gives a bay the status of a different slot.** It has the number of that slot by the number of the bay.
+The drive and the light still come from the slot of the bay in the entry. The bay is not shown when the slot of its
+status is `Unsupported` or has no text and the platform leaves out such a slot.
 
 ## The PCI slots of an R60
 
@@ -72,8 +77,24 @@ NAS-140225 has the system on which this was seen. Its ES60G2 has firmware 4011.
 `enclosure2.query` shows the drive of slot 5 of the second AHCI controller in bay 7. It shows the status and the text of
 slot 3 of the same controller there. This is so on each MINI-3.0-X whose version in DMI is not `1.0`.
 
-The entry has slot 5 for bay 7. The quirk copies the status and the text of slot 3 to slot 5, so the answer is the same
-as in middleware. Do not remove it without a test on the hardware.
+The entry has slot 5 for bay 7, and the quirk has slot 3 for its status and its text. Do not remove it without a test on
+the hardware.
+
+## Bays 4 and 8 of a V140 and a V160
+
+These two bays are on the same HBA. `enclosure2.query` shows this for them.
+
+| Bay | Drive and light | Status and text |
+|-----|-----------------|-----------------|
+| 4 | Slot 7 | Slot 6 |
+| 8 | Slot 6 | Slot 7 |
+
+The difference is visible only when the two slots do not have the same status. When bay 4 is empty and bay 8 has a drive,
+bay 4 is `OK` and bay 8 is `Not installed`. The bays with the slots 6 and 7 of the other HBA are 22 and 18, and they show
+the status of their own slots.
+
+The entry has the slot of the drive and the light, and the quirk has the slot of the status and the text. Do not remove
+it without a test on the hardware.
 
 ## How to add a quirk
 

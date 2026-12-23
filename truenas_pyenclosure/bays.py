@@ -39,10 +39,15 @@ SLOT_KIND = "Array Device Slot"
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SesSlot:
-    """One slot of an SES device."""
+    """One slot of an SES device.
+
+    `element` is the slot that has the drive and the light. `status_element` is the slot whose status and text
+    `enclosure2.query` shows. It is the same slot, except when a quirk has `status_slots`.
+    """
 
     device: EnclosureDevice
     element: Element
+    status_element: Element
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -167,7 +172,9 @@ def is_unsupported(element: Element) -> bool:
     return element.status >> 24 == 0
 
 
-def slots_by_number(devices: Sequence[EnclosureDevice], *, shows_unnamed: bool) -> dict[int, SesSlot]:
+def slots_by_number(
+    devices: Sequence[EnclosureDevice], status_slots: Mapping[int, int], *, shows_unnamed: bool
+) -> dict[int, SesSlot]:
     """Return the slot of each number.
 
     With more than one device, only a number that exactly one of them reports is in the result. A V160 has two devices
@@ -175,24 +182,42 @@ def slots_by_number(devices: Sequence[EnclosureDevice], *, shows_unnamed: bool) 
 
     A slot is not in the result when its status is "Unsupported", or when it has no text and `shows_unnamed` is false.
     `enclosure2.query` does not show such a bay.
+
+    `status_slots` has each slot that does not show its own status and text, and the slot that gives them.
     """
     candidates: dict[int, list[SesSlot]] = {}
     for device in devices:
+        elements = {element.slot: element for element in device.ses.elements if element.slot is not None}
         for element in device.ses.elements:
-            if element.slot is None or element.slot not in device.drives or is_unsupported(element):
+            if element.slot is None or element.slot not in device.drives:
                 continue
-            if element.descriptor is None and not shows_unnamed:
+            shown = elements.get(status_slots[element.slot]) if element.slot in status_slots else element
+            if shown is None or is_unsupported(shown) or (shown.descriptor is None and not shows_unnamed):
                 continue
             if element.slot_reported or len(devices) == 1:
-                candidates.setdefault(element.slot, []).append(SesSlot(device=device, element=element))
+                slot = SesSlot(device=device, element=element, status_element=shown)
+                candidates.setdefault(element.slot, []).append(slot)
     return {number: found[0] for number, found in candidates.items() if len(found) == 1}
 
 
 def ses_bays(
-    group: SesBays, devices: Sequence[EnclosureDevice], model: str, problems: list[str], *, shows_unnamed: bool = False
+    group: SesBays,
+    devices: Sequence[EnclosureDevice],
+    model: str,
+    problems: list[str],
+    quirks: Iterable[Quirk],
+    *,
+    shows_unnamed: bool = False,
 ) -> list[Bay]:
     """Return the bays of `group` that are on `devices`."""
-    slots = slots_by_number(devices, shows_unnamed=shows_unnamed)
+    status_slots = {
+        group.slots[bay]: slot
+        for quirk in quirks
+        if quirk.status_slots is not None
+        for bay, slot in quirk.status_slots.items()
+        if bay in group.slots
+    }
+    slots = slots_by_number(devices, status_slots, shows_unnamed=shows_unnamed)
     if missing := [str(slot) for slot in group.slots.values() if slot not in slots]:
         addresses = " and ".join(device.address for device in devices)
         problems.append(f"{model}: cannot find slot {', '.join(missing)} on {addresses}")
@@ -201,7 +226,7 @@ def ses_bays(
             number=number,
             side=group.side,
             drive=slots[slot].device.drives[slot],
-            status=slots[slot].element.status,
+            status=slots[slot].status_element.status,
             can_identify=group.can_identify,
             light_is_on=bool(slots[slot].element.status & SLOT_IDENTIFY) if group.can_identify else None,
             ses_slot=slots[slot],
@@ -258,7 +283,7 @@ def ses_parts(
         return [Part(device=device, slots=slots_without_bay(device)) for device in devices]
     if group.devices > 1 and group.order is None:
         slots: dict[str, dict[int, Bay]] = {}
-        for bay in ses_bays(group, devices, model, problems, shows_unnamed=shows_unnamed):
+        for bay in ses_bays(group, devices, model, problems, controller.quirks, shows_unnamed=shows_unnamed):
             if bay.ses_slot is not None:
                 slots.setdefault(bay.ses_slot.device.address, {})[bay.number] = bay
         # A V160 has a device without slots, and enclosure2.query does not show it.
@@ -268,7 +293,7 @@ def ses_parts(
     is_first = group.allow_missing and group.position == 0
     parts = []
     for device in devices:
-        bays = ses_bays(group, (device,), model, problems, shows_unnamed=shows_unnamed)
+        bays = ses_bays(group, (device,), model, problems, controller.quirks, shows_unnamed=shows_unnamed)
         parts.append(Part(device=device, slots={bay.number: bay for bay in bays}, is_first=is_first))
     return parts
 

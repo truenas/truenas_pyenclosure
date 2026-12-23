@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
+from truenas_pyenclosure.platforms.quirks import BAYS_4_AND_8_SWAP_STATUS
 from truenas_pyenclosure.platforms.types import Controller, Order, SesBays, Side, in_order
 
 __all__ = ("REAR", "V1XX", "V2XX")
@@ -39,6 +40,7 @@ V1XX = Controller(
         REAR,
     ),
     shows_unnamed_slots=True,
+    quirks=(BAYS_4_AND_8_SWAP_STATUS,),
 )
 
 # One chip has all front bays. It is split into two SES devices, and both have the same identifier and the elements of

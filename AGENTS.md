@@ -20,7 +20,8 @@ Read `README.md` first. It gives the design, the layout and the check commands.
 - Keep the entries free of code. An entry has only data and the quirks that it lists. The code of the quirks is in
   `truenas_pyenclosure/platforms/quirks.py`.
 - Give each bay one slot number. Do not add a second number for the status, the drive
-  or the light.
+  or the light. The exception is a quirk with `status_slots`, which keeps an answer that
+  `enclosure2.query` already gives.
 - Do not change the bay number or the slot number of a bay without a test on that
   hardware. The platform and QE teams test these numbers by hand, so a number that
   looks wrong is usually right.

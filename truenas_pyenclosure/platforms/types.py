@@ -139,12 +139,16 @@ class Quirk:
 
     `change_snapshot` returns the snapshot that the platform needs. Only the platforms that list the quirk get the
     changed snapshot. `is_false_alarm` says that the bad status of an element means nothing.
+
+    `status_slots` is for a bay that shows the status and the text of a different slot of the same SES device. It has
+    the number of that slot by the number of the bay. The drive and the light still come from the slot of the bay.
     """
 
     name: str
     reason: str
     change_snapshot: Callable[[Snapshot], Snapshot] | None = None
     is_false_alarm: Callable[[Element], bool] | None = None
+    status_slots: Mapping[int, int] | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

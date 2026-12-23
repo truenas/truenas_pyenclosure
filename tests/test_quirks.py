@@ -2,18 +2,20 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
+from typing import Any
 
 import pytest
 
-from tests.support import load_snapshot
+from tests.support import CAPTURES, load_snapshot
 from truenas_pyenclosure.constants import ElementType
-from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, Quirk, quirks
+from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, Controller, Quirk, SesBays, quirks
+from truenas_pyenclosure.platforms.ahci import SECOND_AHCI
 from truenas_pyenclosure.platforms.jbods import ES60G2
-from truenas_pyenclosure.platforms.mini import MINI_3_0_X
 from truenas_pyenclosure.platforms.r_series import R60
 from truenas_pyenclosure.resolve import Enclosure, find_controller, resolve, resolve_controller, resolve_jbods
 from truenas_pyenclosure.ses import Element
-from truenas_pyenclosure.snapshot import Snapshot
+from truenas_pyenclosure.snapshot import EnclosureDevice, Snapshot
 
 
 def change_elements(snapshot: Snapshot, edit: Callable[[Element], Element]) -> Snapshot:
@@ -22,6 +24,11 @@ def change_elements(snapshot: Snapshot, edit: Callable[[Element], Element]) -> S
         for device in snapshot.devices
     )
     return replace(snapshot, devices=devices)
+
+
+def change_slot(device: EnclosureDevice, slot: int, **values: Any) -> EnclosureDevice:
+    elements = tuple(replace(element, **values) if element.slot == slot else element for element in device.ses.elements)
+    return replace(device, ses=replace(device.ses, elements=elements))
 
 
 def without_current(element: Element) -> Element:
@@ -41,7 +48,17 @@ def test_each_quirk_has_a_name_and_a_reason_and_is_used() -> None:
     assert len(defined) == len({quirk.name for quirk in defined})
     for quirk in defined:
         assert quirk.reason
-        assert (quirk.change_snapshot is None) != (quirk.is_false_alarm is None)
+        kinds = (quirk.change_snapshot, quirk.is_false_alarm, quirk.status_slots)
+        assert sum(kind is not None for kind in kinds) == 1
+
+
+def test_a_status_slot_is_for_a_bay_of_its_entry_and_is_not_its_own_slot() -> None:
+    for entry in (*CONTROLLERS, *JBODS):
+        groups = entry.bays if isinstance(entry, Controller) else (entry.bays,)
+        slots = {bay: slot for group in groups if isinstance(group, SesBays) for bay, slot in group.slots.items()}
+        for quirk in entry.quirks:
+            for bay, slot in (quirk.status_slots or {}).items():
+                assert slots[bay] != slot
 
 
 def addresses_of_bays(snapshot: Snapshot, r60: Enclosure) -> dict[int, str]:
@@ -89,15 +106,8 @@ def test_a_quirk_changes_only_its_own_platform() -> None:
     assert controller.quirks == ()
 
 
-@pytest.mark.parametrize(
-    ("version", "drive", "status_slots"),
-    [("0123456789", "2-5", [0, 1, 2, 3, 0, 1, 3]), ("1.0", "1-2", [0, 1, 3, 4, 0, 1, 2])],
-)
-def test_bay_7_of_a_mini_3_0_x_has_the_drive_and_the_status_of_different_slots(
-    version: str, drive: str, status_slots: list[int]
-) -> None:
-    snapshot = replace(load_snapshot("mini_r"), product_name="TRUENAS-MINI-3.0-X", product_version=version)
-    # Each slot gets its own status and text.
+def with_marked_slots(snapshot: Snapshot) -> Snapshot:
+    """Return the snapshot with a different status, text and drive in each slot of an SES device."""
     snapshot = change_elements(
         snapshot,
         lambda element: (
@@ -107,39 +117,85 @@ def test_bay_7_of_a_mini_3_0_x_has_the_drive_and_the_status_of_different_slots(
         ),
     )
     devices = tuple(
-        replace(device, drives={slot: f"{device.ses.identifier[-1]}-{slot}" for slot in device.drives})
+        replace(device, drives={slot: f"{device.address} {slot}" for slot in device.drives})
+        for device in snapshot.devices
+    )
+    return replace(snapshot, devices=devices)
+
+
+def status_slots_of_bays(enclosure: Enclosure) -> dict[int, int]:
+    """Return the slot that gives the status of each bay that does not show the status of its own slot."""
+    found = {}
+    for bay in enclosure.bays:
+        if bay.ses_slot is not None:
+            slot = bay.ses_slot.element.slot
+            assert bay.drive == f"{bay.ses_slot.device.address} {slot}"
+            assert bay.ses_slot.status_element.descriptor == f"text {bay.status & 0xFFFFFF}"
+            if bay.status & 0xFFFFFF != slot:
+                found[bay.number] = bay.status & 0xFFFFFF
+    return found
+
+
+@pytest.mark.parametrize("path", CAPTURES, ids=lambda path: path.stem)
+def test_only_a_quirk_gives_a_bay_the_status_of_a_different_slot(path: Path) -> None:
+    for enclosure in resolve(with_marked_slots(load_snapshot(path.stem))).enclosures:
+        expected = {4: 6, 8: 7} if enclosure.model in ("V140", "V160") else {}
+        assert status_slots_of_bays(enclosure) == expected
+
+
+@pytest.mark.parametrize(("version", "slot", "expected"), [("0123456789", 5, {7: 3}), ("1.0", 2, {})])
+def test_bay_7_of_a_mini_3_0_x_has_the_drive_and_the_status_of_different_slots(
+    version: str, slot: int, expected: dict[int, int]
+) -> None:
+    snapshot = replace(load_snapshot("mini_r"), product_name="TRUENAS-MINI-3.0-X", product_version=version)
+    (mini,) = resolve(with_marked_slots(snapshot)).enclosures
+    assert [bay.number for bay in mini.bays] == list(range(1, 8))
+    assert status_slots_of_bays(mini) == expected
+    assert mini.bays[6].ses_slot is not None
+    assert mini.bays[6].ses_slot.element.slot == slot
+
+
+@pytest.mark.parametrize("name", ["v140", "v160"])
+@pytest.mark.parametrize(("slot", "bay_with_light", "bay_with_status"), [(6, 8, 4), (7, 4, 8)])
+def test_the_light_of_bays_4_and_8_of_a_v1xx_is_on_the_slot_of_the_drive(
+    name: str, slot: int, bay_with_light: int, bay_with_status: int
+) -> None:
+    snapshot = load_snapshot(name)
+    enclosure = resolve(snapshot).enclosures[0]
+    assert enclosure.device is not None
+    address = enclosure.device.address
+    devices = tuple(
+        change_slot(device, slot, status=0x01000200) if device.address == address else device
+        for device in snapshot.devices
+    )
+    enclosure = resolve(replace(snapshot, devices=devices)).enclosures[0]
+    assert [bay.number for bay in enclosure.bays if bay.light_is_on] == [bay_with_light]
+    assert [bay.number for bay in enclosure.bays if bay.status == 0x01000200] == [bay_with_status]
+
+
+@pytest.mark.parametrize(("slot", "hidden"), [(6, 4), (7, 8)])
+def test_a_bay_is_not_shown_when_the_slot_of_its_status_is_unsupported(slot: int, hidden: int) -> None:
+    snapshot = load_snapshot("v160")
+    (v160,) = resolve(snapshot).enclosures
+    assert v160.device is not None
+    address = v160.device.address
+    devices = tuple(
+        change_slot(device, slot, status=0) if device.address == address else device for device in snapshot.devices
+    )
+    (after,) = resolve(replace(snapshot, devices=devices)).enclosures
+    assert {bay.number for bay in v160.bays} - {bay.number for bay in after.bays} == {hidden}
+
+
+def test_a_bay_is_not_shown_when_the_slot_of_its_status_does_not_exist() -> None:
+    snapshot = replace(load_snapshot("mini_r"), product_name="TRUENAS-MINI-3.0-X", product_version="")
+    devices = tuple(
+        replace(device, ses=replace(device.ses, elements=tuple(e for e in device.ses.elements if e.slot != 3)))
+        if device.ses.identifier == SECOND_AHCI
+        else device
         for device in snapshot.devices
     )
     (mini,) = resolve(replace(snapshot, devices=devices)).enclosures
-    assert [bay.number for bay in mini.bays] == list(range(1, 8))
-    assert mini.bays[6].drive == drive
-    assert [bay.status & 0xFF for bay in mini.bays] == status_slots
-    texts = [bay.ses_slot.element.descriptor for bay in mini.bays if bay.ses_slot is not None]
-    assert texts == [f"text {slot}" for slot in status_slots]
-
-
-def test_the_quirk_of_bay_7_changes_only_slot_5_of_the_second_controller() -> None:
-    before = load_snapshot("mini_r")
-    after = quirks.copy_status_of_slot_3_to_slot_5(before)
-    changed = [
-        (device.ses.identifier, new.slot)
-        for device, other in zip(before.devices, after.devices, strict=True)
-        for old, new in zip(device.ses.elements, other.ses.elements, strict=True)
-        if old != new
-    ]
-    assert changed == [("3000000000000002", 5)]
-    without_slot_3 = change_elements(
-        before, lambda element: replace(element, slot=None) if element.slot == 3 else element
-    )
-    assert quirks.copy_status_of_slot_3_to_slot_5(without_slot_3) == without_slot_3
-
-
-def test_bay_7_of_a_mini_3_0_x_has_one_slot_without_the_quirk() -> None:
-    snapshot = load_snapshot("mini_r")
-    (mini,) = resolve_controller(replace(MINI_3_0_X, quirks=()), "MINI-3.0-X", snapshot, [])
-    (with_quirk,) = resolve_controller(MINI_3_0_X, "MINI-3.0-X", snapshot, [])
-    texts = [bay.ses_slot.element.descriptor for bay in (mini.bays[6], with_quirk.bays[6]) if bay.ses_slot is not None]
-    assert texts == ["Slot 05", "Slot 03"]
+    assert [bay.number for bay in mini.bays] == list(range(1, 7))
 
 
 @pytest.mark.parametrize("capture_name", ["h20", "m60"])
