@@ -175,7 +175,8 @@ The first one shows the PCI address of each slot. The second one shows the PCI a
 above it. The third one shows the ACPI path of one PCI device.
 
 These bays have no status, so a bay is `OK` when it has a drive and `Not installed` when it has none. `light_is_on` is
-always `None`, because `enclosure2.query` does not show if the light of such a bay is on.
+always `None`, because `enclosure2.query` does not show if the light of such a bay is on. `lights` says how to change
+the light, and [identify.md](identify.md) explains it.
 
 ### A PCI slot that is not a bay
 
@@ -215,7 +216,8 @@ Bays 50 and 51 are not in the order of the ports, because the backplane connects
 
 | Field | Why it exists |
 |-------|---------------|
-| `can_identify` | Some bays have no light, such as the rear bays of an R20. Only the hardware can say this. The bays of an F-series, an R30 and an R60 have a light, but `light_is_on` is `None` there. |
+| `can_identify` | Some bays on an SES device have no light, such as the rear bays of an R20. Only the hardware can say this. |
+| `lights` | The BMC changes the lights of the NVMe bays of an F-series, an R30 and an R60, and this field says how. NVMe bays without this field have no light. [identify.md](identify.md) explains it. |
 | `rackmount` | The user interface shows it. A MINI is not in a rack, except the MINI-R. |
 | `counted` | Some M40 systems have rear bays and some do not, and nothing says which ones do. The bays are shown but not counted. |
 | `shows_unnamed_slots` | `enclosure2.query` leaves out a slot without a text, but not on the H-series and the V-series. |

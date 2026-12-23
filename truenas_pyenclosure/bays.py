@@ -6,7 +6,16 @@ from fnmatch import fnmatchcase
 
 from truenas_pyenclosure.constants import SLOT_IDENTIFY, SLOT_NOT_INSTALLED, SLOT_OK, ElementType
 from truenas_pyenclosure.nvme_bays import drives_in_bays
-from truenas_pyenclosure.platforms.types import Controller, NvmeBays, Order, Quirk, SesBays, Side
+from truenas_pyenclosure.platforms.types import (
+    CommandLights,
+    Controller,
+    NvmeBays,
+    Order,
+    Quirk,
+    RegisterLights,
+    SesBays,
+    Side,
+)
 from truenas_pyenclosure.ses.device import Element
 from truenas_pyenclosure.ses.elements import element_reading, reading_text, status_text
 from truenas_pyenclosure.snapshot.types import EnclosureDevice, Snapshot
@@ -63,7 +72,8 @@ class Bay:
 
     `can_identify` is true when the bay has an identify light. `light_is_on` is `None` when the light cannot be read.
 
-    `ses_slot` is where the bay is on its SES device. It is `None` for a bay that is a PCI slot.
+    `ses_slot` is where the bay is on its SES device. It is `None` for a bay that is a PCI slot. `bmc_lights` says how
+    the BMC changes the light of such a bay. It is `None` for each other bay.
     """
 
     number: int
@@ -73,6 +83,7 @@ class Bay:
     can_identify: bool
     light_is_on: bool | None
     ses_slot: SesSlot | None
+    bmc_lights: CommandLights | RegisterLights | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -238,6 +249,7 @@ def ses_bays(
             can_identify=group.can_identify,
             light_is_on=bool(slots[slot].element.status & SLOT_IDENTIFY) if group.can_identify else None,
             ses_slot=slots[slot],
+            bmc_lights=None,
         )
         for number, slot in group.slots.items()
         if slot in slots
@@ -252,9 +264,10 @@ def nvme_bays(group: NvmeBays, snapshot: Snapshot, model: str, problems: list[st
             side=group.side,
             drive=drive,
             status=SLOT_NOT_INSTALLED if drive is None else SLOT_OK,
-            can_identify=group.can_identify,
+            can_identify=group.lights is not None,
             light_is_on=None,
             ses_slot=None,
+            bmc_lights=group.lights,
         )
         for number, drive in drives_in_bays(group, snapshot, model, problems).items()
     ]

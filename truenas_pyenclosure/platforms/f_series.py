@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
-from truenas_pyenclosure.platforms.types import Controller, PciSlotBays, Side
+from truenas_pyenclosure.platforms.types import CommandLights, Controller, PciSlotBays, Side
 
 __all__ = ("F_SERIES",)
 
@@ -12,7 +12,7 @@ F_SERIES = Controller(
     bays=(
         PciSlotBays(
             side=Side.FRONT,
-            can_identify=True,
+            lights=CommandLights(netfn=0x3C, identify=0x22, fault=0x39),
             slots=MappingProxyType({bay: str(bay) for bay in range(1, 25)}),
         ),
     ),

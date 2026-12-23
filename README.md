@@ -1,7 +1,7 @@
 # truenas_pyenclosure
 
 Python library that finds the drive bays and the sensors of the enclosures of a TrueNAS system. For each bay it gives
-the drive, the status and the identify light.
+the drive, the status and the identify light, and it can turn the light on or off.
 
 ## Design
 
@@ -86,6 +86,20 @@ wrong.
 | V-series | V140, V160, V260, V280 |
 | X-series | X10, X20 |
 | JBODs | ES12, ES24, ES24F, ES60, ES60G2, ES60G3, ES102, ES102G2 |
+
+## Turn on a light
+
+```python
+from truenas_pyenclosure.identify import set_identify
+
+(bay,) = (bay for bay in system.enclosures[0].bays if bay.number == 7)
+set_identify(bay, on=True)
+set_identify(bay, on=False)
+```
+
+`set_identify` raises `NoLightError` when the bay has no light. It raises `LightRefusedError` when the BMC of one
+controller of an HA system does not let it change the light, and then the other controller must do it.
+[docs/identify.md](docs/identify.md) explains how the light of each platform works.
 
 ## Take a snapshot
 
@@ -187,7 +201,8 @@ platform, and the tests check each bay of each file against the answer of middle
 ## Checks
 
 ```sh
-pip install mypy pytest ruff "truenas-pydisk @ git+https://github.com/truenas/truenas_pydisk"
+pip install mypy pytest ruff "truenas-pydisk @ git+https://github.com/truenas/truenas_pydisk" \
+  "truenas-pyipmi @ git+https://github.com/truenas/truenas_pyipmi"
 ruff check
 ruff format --check
 mypy

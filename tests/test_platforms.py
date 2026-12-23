@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 from collections import Counter
 from fnmatch import fnmatchcase
-from itertools import permutations
+from itertools import combinations, permutations
 import json
 from pathlib import Path
 from types import MappingProxyType
@@ -12,7 +12,7 @@ import pytest
 
 from tests.support import CAPTURES
 import truenas_pyenclosure
-from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, NvmeBays, Order, SesBays, in_order
+from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, NvmeBays, Order, RegisterLights, SesBays, in_order
 
 type Groups = tuple[SesBays | NvmeBays, ...]
 
@@ -101,6 +101,15 @@ def test_only_an_order_by_hba_has_hbas() -> None:
         assert (group.order is Order.HBA) == (group.hbas is not None)
 
 
+def test_each_light_is_only_the_light_of_one_bay(groups: Groups) -> None:
+    for group in groups:
+        if isinstance(group, NvmeBays) and isinstance(group.lights, RegisterLights):
+            assert isinstance(group.lights.registers, MappingProxyType)
+            assert set(group.slots) <= set(group.lights.registers)
+            for (*register, bits), (*other, other_bits) in combinations(group.lights.registers.values(), 2):
+                assert register != other or not bits & other_bits
+
+
 def test_each_model_is_in_a_capture() -> None:
     captured = {entry["model"] for path in CAPTURES for entry in json.loads(path.read_text())["enclosure2_query"]}
     assert set(MODELS) - captured == WITHOUT_CAPTURE
@@ -132,7 +141,7 @@ def code_without_texts(path: Path) -> str:
 
 def test_only_the_entries_have_the_name_of_a_model() -> None:
     for path in PACKAGE.rglob("*.py"):
-        if path.relative_to(PACKAGE).parts[0] not in ("platforms", "identify"):
+        if path.relative_to(PACKAGE).parts[0] != "platforms":
             code = code_without_texts(path).lower()
             for model in MODELS:
                 assert model.lower() not in code, f"{path}: {model}"

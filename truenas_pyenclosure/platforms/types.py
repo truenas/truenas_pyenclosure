@@ -10,12 +10,14 @@ from truenas_pyenclosure.snapshot.types import Snapshot
 
 __all__ = (
     "AcpiBays",
+    "CommandLights",
     "Controller",
     "Jbod",
     "NvmeBays",
     "Order",
     "PciSlotBays",
     "Quirk",
+    "RegisterLights",
     "SesBays",
     "Side",
     "SwitchPortBays",
@@ -82,11 +84,43 @@ class SesBays:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class CommandLights:
+    """Lights that the BMC changes with its own IPMI commands.
+
+    `netfn` is the group of these commands. `identify` is the command for the blue light of a bay, and `fault` is the
+    command for its yellow light. The data of both commands is 1, the number of the bay, and 1 for on or 0 for off.
+    """
+
+    netfn: int
+    identify: int
+    fault: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RegisterLights:
+    """Lights that are bits in the registers of a light controller, which the BMC reaches through an I2C bus.
+
+    `registers` has the address of the controller, the register and the bits of each bay. A bit is 1 when the light is
+    on. `prepare` has the address, the register and the value that must be written before the controller can be used.
+
+    `takeover_register` is for a light that the drive can control too. The same bits in this register are 1 when the BMC
+    controls the light and 0 when the drive controls it.
+    """
+
+    bus: int
+    prepare: tuple[int, int, int]
+    registers: Mapping[int, tuple[int, int, int]]
+    takeover_register: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class NvmeBays:
     """Bays that have no SES device. A bay is OK when it has an NVMe drive, and else it is empty.
 
-    Each kind of these bays has a class of its own, and `slots` says where each bay is. `enclosure2.query` does not show
-    if the light of such a bay is on, also when `can_identify` is true.
+    Each kind of these bays has a class of its own, and `slots` says where each bay is.
+
+    `lights` says how the BMC changes the lights of the bays, and it is `None` when they have no light.
+    `enclosure2.query` does not show if such a light is on.
 
     `counted` is false when only some of the systems of a model have the bays and nothing says which ones. The bays are
     then in the result, but not in the number of bays. The same is true for bays without a `side`.
@@ -94,7 +128,7 @@ class NvmeBays:
 
     slots: Mapping[int, str | int]
     side: Side | None
-    can_identify: bool = False
+    lights: CommandLights | RegisterLights | None = None
     counted: bool = True
 
 

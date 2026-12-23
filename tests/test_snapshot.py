@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from truenas_pydisk.errors import CommandError
 
+from tests.support import build_machine
 from tools import capture as tool
 from truenas_pyenclosure.ses import read
 from truenas_pyenclosure.snapshot import (
@@ -32,28 +33,6 @@ from truenas_pyenclosure.snapshot.take import SysfsReader
 CAPTURES = tuple(sorted((Path(__file__).parent / "captures").glob("*.json")))
 HBA = "0:0:0:0"
 SES = "5:0:0:0"
-
-
-def build_machine(root: Path, capture: dict[str, Any]) -> None:
-    """Make the files and the links of a capture again below `root`. Each file in `dev` has the pages of its device."""
-    sysfs = root.resolve() / "sys"
-    for target in capture["links"].values():
-        (sysfs / target).mkdir(parents=True, exist_ok=True)
-    # A link comes before the links that are below it.
-    for path, target in sorted(capture["links"].items()):
-        link = sysfs / path
-        link.parent.mkdir(parents=True, exist_ok=True)
-        # The kernel makes each target relative to the real directory of the link.
-        link.symlink_to(os.path.relpath(sysfs / target, link.parent.resolve()))
-    for path, text in capture["files"].items():
-        file = sysfs / path
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(text)
-    (root / "dev").mkdir()
-    for path, target in capture["links"].items():
-        if path.startswith("class/scsi_generic/"):
-            address = target.split("/")[-3]
-            (root / "dev" / path.rsplit("/", 1)[1]).write_text(json.dumps(capture["pages"][address]))
 
 
 def send_command(fd: int, cdb: bytes, *, data_in_length: int, timeout_ms: int) -> bytes:
@@ -320,3 +299,18 @@ def test_a_capture_with_a_different_format_is_refused(h30: dict[str, Any]) -> No
 def test_the_problems_of_a_capture_are_in_the_snapshot() -> None:
     capture = Capture(files={}, links={}, pages={}, problems=("something is wrong",))
     assert parse_capture(capture).problems == ("something is wrong",)
+
+
+@pytest.mark.parametrize("name", ("h30", "v260"))
+def test_the_order_of_two_directories_with_one_number_does_not_matter(name: str) -> None:
+    capture = capture_from_json((Path(__file__).parent / "captures" / f"{name}.json").read_text())
+    turned = replace(capture, files=dict(reversed(tuple(capture.files.items()))))
+    expected = {device.address: device.directories for device in parse_capture(capture).devices}
+    assert {device.address: device.directories for device in parse_capture(turned).devices} == expected
+
+
+def test_a_slot_whose_directory_is_not_certain_has_no_directory(h30: dict[str, Any]) -> None:
+    h30["files"][f"class/enclosure/{HBA}/a different name/slot"] = "4\n"
+    (hba,) = (device for device in parse_capture(capture_from_json(json.dumps(h30))).devices if device.address == HBA)
+    assert 4 not in hba.directories
+    assert set(hba.drives) - set(hba.directories) == {4}

@@ -14,6 +14,7 @@ __all__ = (
     "parse_enclosures",
     "parse_pci_devices",
     "parse_slots",
+    "slot_directories",
 )
 
 
@@ -62,8 +63,31 @@ def parse_slots(capture: Capture, drives: Mapping[str, str], problems: list[str]
     return slots
 
 
+def slot_directories(capture: Capture) -> dict[str, dict[int, str]]:
+    """Return the name of the directory of each slot by the address of its enclosure.
+
+    The kernel gives the number of its position to a slot that the enclosure marks as invalid, and a valid slot can have
+    the same number. An invalid slot has no text on an H-series HBA and on a V260, so its position is also the name of
+    its directory. When two directories have one number, the one with a different name is the valid slot.
+    """
+    found: dict[str, dict[int, list[str]]] = {}
+    for path, number in capture.files.items():
+        if path.endswith("/slot"):
+            _, _, address, name, _ = path.split("/")
+            found.setdefault(address, {}).setdefault(int(number), []).append(name)
+    directories: dict[str, dict[int, str]] = {}
+    for address, numbers in found.items():
+        directories[address] = {}
+        for slot, names in numbers.items():
+            valid = names if len(names) == 1 else [name for name in names if name != str(slot)]
+            if len(valid) == 1:
+                directories[address][slot] = valid[0]
+    return directories
+
+
 def parse_enclosures(capture: Capture, drives: Mapping[str, str], problems: list[str]) -> tuple[EnclosureDevice, ...]:
     slots = parse_slots(capture, drives, problems)
+    directories = slot_directories(capture)
     generic = {
         path.rpartition("/scsi_generic/")[0]: name for name, path in links_in(capture, "class/scsi_generic").items()
     }
@@ -89,6 +113,7 @@ def parse_enclosures(capture: Capture, drives: Mapping[str, str], problems: list
                 revision=revision,
                 ses=ses,
                 drives=slots.get(address, {}),
+                directories=directories.get(address, {}),
             )
         )
     return tuple(devices)

@@ -40,7 +40,9 @@ The platform team has this list. Check it on the hardware, because the user pull
 Many boxes start at slot 0 and some start at slot 1. This is the most common mistake, and it moves each drive by one
 bay.
 
-Also find out which bays have an identify light and on which side each bay is.
+Also find out which bays have an identify light and on which side each bay is. When the bays have NVMe drives without an
+SES device, ask the vendor how the BMC changes the lights. [identify.md](identify.md) explains the ways that the library
+knows.
 
 ## 3. Write the entry
 
@@ -84,4 +86,5 @@ hardware before you add the file.
 
 ## 6. Test on the hardware
 
-A test cannot see the box. Turn on the light of some bays, and pull a drive to see that the right bay becomes empty.
+A test cannot see the box. Turn on the light of some bays with `set_identify` and look at the box, and pull a drive to
+see that the right bay becomes empty.
