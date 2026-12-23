@@ -14,8 +14,8 @@ Package: python3-truenas-pyenclosure
 Architecture: all
 Depends: ${misc:Depends},
          ${python3:Depends},
-         python3-truenas-pydisk (>= 1.5.0~),
-         python3-truenas-pyipmi (>= 0.1.0~)
+         python3-truenas-pydisk,
+         python3-truenas-pyipmi
 Description: Python library for the enclosures of TrueNAS systems
  This package provides a Python library that finds the drive bays, the
  drives and the sensors of the enclosures of a TrueNAS system, and that
