@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import re
 
+from truenas_pyenclosure.constants import SYSFS_FILE_LENGTH
 from truenas_pyenclosure.errors import PageError
 from truenas_pyenclosure.ses.read import read_pages
 from truenas_pyenclosure.snapshot.parse import parse_capture
@@ -17,6 +20,7 @@ __all__ = (
     "SysfsReader",
     "read_capture",
     "read_device",
+    "read_devices",
     "read_slots",
     "take_snapshot",
 )
@@ -50,9 +54,16 @@ class SysfsReader:
             return []
 
     def read(self, path: str) -> bool:
-        """Save the text of a file and tell if the file exists."""
+        """Save the text of a file and tell if the file exists.
+
+        This does not use `Path.read_bytes`, which is much slower. A system can have more than 1,000 of these files.
+        """
         try:
-            data = Path(self.root, path).read_bytes()
+            fd = os.open(f"{self.root}/{path}", os.O_RDONLY)
+            try:
+                data = os.read(fd, SYSFS_FILE_LENGTH)
+            finally:
+                os.close(fd)
         except (FileNotFoundError, NotADirectoryError):
             return False
         except OSError as error:
@@ -101,13 +112,31 @@ def read_device(path: Path) -> dict[int, bytes]:
         os.close(fd)
 
 
+def read_devices(paths: Mapping[str, Path], problems: list[str]) -> dict[str, dict[int, bytes]]:
+    """Return the pages of each device in `paths` by its SCSI address.
+
+    The devices are read at the same time, because almost all of the time goes into waiting for their answers. The
+    result has the order of `paths` and not the order of the answers, because the order in which the kernel lists the
+    devices decides which one is first on some platforms.
+    """
+    pages = {}
+    with ThreadPoolExecutor() as executor:
+        answers = {address: executor.submit(read_device, path) for address, path in paths.items()}
+    for address, answer in answers.items():
+        try:
+            pages[address] = answer.result()
+        except (OSError, PageError) as error:
+            problems.append(f"{address}: {error}")
+    return pages
+
+
 def read_capture(root: Path = Path("/")) -> Capture:
     """Read this machine. A device that cannot be read is in `problems` and has no pages.
 
     This function gives no meaning to what it reads. `parse_capture` does that, so a saved capture tests the same code.
     """
     sysfs = SysfsReader(root / "sys")
-    pages: dict[str, dict[int, bytes]] = {}
+    devices: dict[str, Path] = {}
     for name in DMI_FILES:
         sysfs.read(f"class/dmi/id/{name}")
     for name in sysfs.names("class/block"):
@@ -128,10 +157,8 @@ def read_capture(root: Path = Path("/")) -> Capture:
         if not (generic and sysfs.follow(device) and sysfs.follow(f"class/scsi_generic/{generic[0]}")):
             sysfs.problems.append(f"{address}: there is no sg device")
             continue
-        try:
-            pages[address] = read_device(root / "dev" / generic[0])
-        except (OSError, PageError) as error:
-            sysfs.problems.append(f"{address}: {error}")
+        devices[address] = root / "dev" / generic[0]
+    pages = read_devices(devices, sysfs.problems)
     return Capture(files=sysfs.files, links=sysfs.links, pages=pages, problems=tuple(sysfs.problems))
 
 

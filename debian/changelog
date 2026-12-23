@@ -1,3 +1,10 @@
+truenas-pyenclosure (0.6.2-0~truenas+1) unstable; urgency=medium
+
+  * Read all SES devices at the same time.
+  * Read the files in sysfs without pathlib, which is much faster.
+
+ -- caleb <yocalebo@gmail.com>  Tue, 22 Dec 2026 00:00:00 +0000
+
 truenas-pyenclosure (0.6.1-0~truenas+1) unstable; urgency=medium
 
   * Show the same status and text as middleware in bays 4 and 8 of the
