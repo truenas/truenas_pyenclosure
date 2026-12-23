@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from queue import SimpleQueue
+from threading import Thread
+from types import MappingProxyType
+from typing import Any
+
+from truenas_pyenclosure.errors import BadAnswerError, JbofError, NotFoundError, UnknownJbofError, join_errors
+from truenas_pyenclosure.jbof.es24n.resolve import MODEL, is_es24n
+from truenas_pyenclosure.jbof.types import ShelfCapture
+from truenas_pyenclosure.redfish import RedfishClient
+
+__all__ = ("CHASSIS", "DOCUMENTS", "Es24nShelf", "ROOT", "log_in", "open_es24n")
+
+ROOT = "/redfish/v1"
+CHASSIS = f"{ROOT}/Chassis/2U24"
+# The parts of the shelf that change. `$expand` puts all members of a list into one answer.
+DOCUMENTS = MappingProxyType(
+    {
+        "drives": f"{CHASSIS}/Drives?$expand=*",
+        "power": f"{CHASSIS}/PowerSubsystem?$expand=*($levels=2)",
+        "sensors": f"{CHASSIS}/Sensors?$expand=*",
+        "thermal": f"{CHASSIS}/ThermalSubsystem?$expand=*($levels=2)",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Es24nShelf:
+    """An ES24N. It has two controllers with the name IOM1 and IOM2, and both know everything about the shelf.
+
+    `clients` has one client for each IOM, and the one that answered first is first. `root` and `chassis` are the
+    documents that say which shelf it is.
+    """
+
+    clients: tuple[RedfishClient, ...]
+    root: Mapping[str, Any]
+    chassis: Mapping[str, Any]
+    model: str = MODEL
+
+    @property
+    def identifier(self) -> str:
+        return str(self.root["UUID"])
+
+    def read(self) -> ShelfCapture:
+        """Read all documents from one IOM. The other one is only asked when the first one does not give all of them.
+
+        The documents are read one after the other, because the shelf is not faster when it gets several requests at the
+        same time.
+        """
+        errors = []
+        for client in self.clients:
+            documents = {"root": self.root, "chassis": self.chassis}
+            try:
+                for name, path in DOCUMENTS.items():
+                    documents[name] = client.get(path)
+            except JbofError as error:
+                errors.append(error)
+            else:
+                return ShelfCapture(model=self.model, documents=MappingProxyType(documents))
+        raise join_errors(errors)
+
+    def set_identify(self, bay: int, *, on: bool) -> None:
+        self.clients[0].post(f"{CHASSIS}/Drives/{bay}", {"LocationIndicatorActive": on})
+
+
+def log_in(client: RedfishClient) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return the two documents that say which shelf it is. The first one needs no login and the second one does."""
+    try:
+        root = client.get(ROOT)
+        chassis = client.get(CHASSIS)
+    except NotFoundError as error:
+        raise UnknownJbofError(f"{client.address}: this is not an {MODEL}") from error
+    if not is_es24n(chassis):
+        raise UnknownJbofError(f"{client.address}: this is not an {MODEL} but a {chassis.get('Model')!r}")
+    if not root.get("UUID"):
+        raise BadAnswerError(f"{client.address}: the shelf has no UUID")
+    return root, chassis
+
+
+def open_es24n(addresses: Sequence[str], user: str, password: str) -> Es24nShelf:
+    """Ask all IOMs at the same time and use the one that answers first.
+
+    An IOM that is dead costs no time, because nothing waits for its thread. The thread is a daemon, so it also does not
+    stop the program from ending.
+    """
+    clients = tuple(RedfishClient(address=address, user=user, password=password) for address in addresses)
+    answers: SimpleQueue[tuple[RedfishClient, dict[str, Any], dict[str, Any]] | Exception] = SimpleQueue()
+
+    def ask(client: RedfishClient) -> None:
+        try:
+            answers.put((client, *log_in(client)))
+        except Exception as error:
+            answers.put(error)
+
+    for client in clients:
+        Thread(target=ask, args=(client,), daemon=True).start()
+    errors = []
+    for _ in clients:
+        answer = answers.get()
+        if isinstance(answer, tuple):
+            first, root, chassis = answer
+            others = (client for client in clients if client is not first)
+            return Es24nShelf(clients=(first, *others), root=root, chassis=chassis)
+        if not isinstance(answer, JbofError):
+            raise answer
+        errors.append(answer)
+    raise join_errors(errors)

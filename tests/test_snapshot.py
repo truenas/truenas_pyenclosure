@@ -25,6 +25,7 @@ from truenas_pyenclosure.snapshot import (
     capture_to_json,
     parse,
     parse_capture,
+    rdma_drives,
     read_capture,
     store,
 )
@@ -314,3 +315,48 @@ def test_a_slot_whose_directory_is_not_certain_has_no_directory(h30: dict[str, A
     (hba,) = (device for device in parse_capture(capture_from_json(json.dumps(h30))).devices if device.address == HBA)
     assert 4 not in hba.directories
     assert set(hba.drives) - set(hba.directories) == {4}
+
+
+@pytest.fixture
+def nvme(tmp_path: Path) -> Callable[..., None]:
+    """Add an NVMe controller to a machine."""
+
+    def add(name: str, serial: str, transport: str = "rdma", disk: str | None = None) -> None:
+        directory = tmp_path / "sys/devices/ctl" / name
+        disk = f"{name}n1" if disk is None else disk
+        (directory / disk).mkdir(parents=True)
+        (directory / "serial").write_text(f"{serial}  \n")
+        (directory / "transport").write_text(f"{transport}\n")
+        for path, target in ((f"class/nvme/{name}", directory), (f"class/block/{disk}", directory / disk)):
+            link = tmp_path / "sys" / path
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(os.path.relpath(target, link.parent))
+
+    return add
+
+
+def test_only_drives_on_rdma_are_found_by_their_serial_number(tmp_path: Path, nvme: Callable[..., None]) -> None:
+    assert rdma_drives(tmp_path) == {}
+    nvme("nvme0", "LOCAL", transport="pcie")
+    nvme("nvme1", "")
+    nvme("nvme2", "S2")
+    nvme("nvme10", "S10")
+    nvme("nvme3", "S3", disk="nvme3n2")
+    assert rdma_drives(tmp_path) == {"S2": "nvme2n1", "S10": "nvme10n1", "S3": None}
+
+
+def test_a_disk_of_another_controller_is_not_the_drive(tmp_path: Path, nvme: Callable[..., None]) -> None:
+    """With NVMe multipath the number in the name of a disk is not the number of its controller."""
+    nvme("nvme2", "S2", disk="nvme5n1")
+    nvme("nvme5", "S5", disk="nvme2n1")
+    assert rdma_drives(tmp_path) == {"S2": None, "S5": None}
+
+
+def test_a_drive_that_cannot_be_read_is_an_error(
+    tmp_path: Path, nvme: Callable[..., None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nvme("nvme2", "S2")
+    (tmp_path / "sys/devices/ctl/nvme2/serial").unlink()
+    (tmp_path / "sys/devices/ctl/nvme2/serial").mkdir()
+    with pytest.raises(OSError, match="class/nvme/nvme2/serial"):
+        rdma_drives(tmp_path)

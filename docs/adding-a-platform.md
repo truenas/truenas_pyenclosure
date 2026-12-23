@@ -1,7 +1,8 @@
 # How to add a platform
 
 This page has the steps from a new box in the lab to a tested entry. [platforms.md](platforms.md) explains each field of
-an entry. The example is the ES102, which is a JBOD.
+an entry. The example is the ES102, which is a JBOD. A shelf that is connected through the network is a JBOF, and
+[jbof.md](jbof.md) has the steps for it.
 
 ## 1. Find out what the box says
 

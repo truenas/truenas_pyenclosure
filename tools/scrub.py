@@ -52,7 +52,7 @@ def select(capture: dict[str, Any]) -> dict[str, Any]:
         # middleware uses the name as the label when the user did not write a label.
         enclosure | {"label": enclosure["name"]}
         for enclosure in capture["enclosure2_query"]
-        # The library does not support the ES24N, which is on the network.
+        # tools/scrub_jbof.py makes a capture of the ES24N.
         if enclosure["model"] != "ES24N"
     ]
     version = re.match(r"[\d.]*\d", capture["truenas_version"])

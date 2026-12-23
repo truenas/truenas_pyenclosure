@@ -9,18 +9,21 @@ import re
 from truenas_pyenclosure.constants import SYSFS_FILE_LENGTH
 from truenas_pyenclosure.errors import PageError
 from truenas_pyenclosure.ses.read import read_pages
-from truenas_pyenclosure.snapshot.parse import parse_capture
+from truenas_pyenclosure.snapshot.parse import parse_capture, parse_rdma_drives
 from truenas_pyenclosure.snapshot.types import Capture, Snapshot
 
 __all__ = (
     "DISK_NAME",
     "DMI_FILES",
     "INQUIRY_FILES",
+    "NVME_FILES",
     "PCI_FILES",
     "SysfsReader",
+    "rdma_drives",
     "read_capture",
     "read_device",
     "read_devices",
+    "read_nvme_controllers",
     "read_slots",
     "take_snapshot",
 )
@@ -28,6 +31,7 @@ __all__ = (
 DISK_NAME = re.compile(r"sd[a-z]+|nvme\d+n\d+")
 DMI_FILES = ("product_name", "product_version", "bios_version")
 INQUIRY_FILES = ("vendor", "model", "rev")
+NVME_FILES = ("transport", "serial")
 PCI_FILES = ("vendor", "device", "firmware_node/path")
 
 
@@ -165,3 +169,25 @@ def read_capture(root: Path = Path("/")) -> Capture:
 def take_snapshot() -> Snapshot:
     """Read this machine and return what it has. This needs root."""
     return parse_capture(read_capture())
+
+
+def read_nvme_controllers(root: Path = Path("/")) -> Capture:
+    """Read what `parse_rdma_drives` needs. `read_capture` does not read it, because only a JBOF needs it."""
+    sysfs = SysfsReader(root / "sys")
+    for name in sysfs.names("class/nvme"):
+        sysfs.follow(f"class/nvme/{name}")
+        for file in NVME_FILES:
+            sysfs.read(f"class/nvme/{name}/{file}")
+        sysfs.follow(f"class/block/{name}n1")
+    return Capture(files=sysfs.files, links=sysfs.links, pages={}, problems=tuple(sysfs.problems))
+
+
+def rdma_drives(root: Path = Path("/")) -> dict[str, str | None]:
+    """Return the NVMe drives that this system reaches through RDMA by their serial number.
+
+    Raise `OSError` when a file cannot be read, because a bay that is wrongly shown as empty is worse than an error.
+    """
+    capture = read_nvme_controllers(root)
+    if capture.problems:
+        raise OSError(", ".join(capture.problems))
+    return parse_rdma_drives(capture)

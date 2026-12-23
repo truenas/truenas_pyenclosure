@@ -8,6 +8,7 @@ from typing import Any
 from truenas_pyenclosure.snapshot import Snapshot, capture_from_json, parse_capture
 
 CAPTURES = tuple(sorted((Path(__file__).parent / "captures").glob("*.json")))
+JBOF_CAPTURES = tuple(sorted((Path(__file__).parent / "captures/jbof").glob("*.json")))
 
 
 def load_snapshot(name: str) -> Snapshot:

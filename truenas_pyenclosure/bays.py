@@ -67,13 +67,14 @@ class Bay:
     `number` is the number that the user sees. `side` is `None` when the platform does not say where the bay is. `drive`
     is the name of the drive, such as `sda`, or `None` when the bay is empty.
 
-    `status` is the four status bytes of the slot as one number, and `status_text` gives its text. A PCI slot has no
-    status bytes, so there the number says only if the bay has a drive.
+    `status` is the four status bytes of the slot as one number, and `status_text` gives its text. A PCI slot and a bay
+    of a JBOF have no status bytes, so there the number says only if the bay has a drive.
 
     `can_identify` is true when the bay has an identify light. `light_is_on` is `None` when the light cannot be read.
 
     `ses_slot` is where the bay is on its SES device. It is `None` for a bay that is a PCI slot. `bmc_lights` says how
-    the BMC changes the light of such a bay. It is `None` for each other bay.
+    the BMC changes the light of such a bay. It is `None` for each other bay. A bay of a JBOF has neither, and
+    `Shelf.set_identify` changes its light.
     """
 
     number: int

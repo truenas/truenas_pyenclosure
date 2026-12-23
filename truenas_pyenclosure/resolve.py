@@ -44,13 +44,13 @@ __all__ = (
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Enclosure:
-    """One box with drive bays, which is the TrueNAS system itself or a JBOD.
+    """One box with drive bays, which is the TrueNAS system itself, a JBOD or a JBOF.
 
     `identifier` is different for each enclosure of a machine. `conditions` is what the enclosure says about itself as a
     whole, such as `OK` or `CRIT`.
 
     `device` is the SES device that has bay 1. The identifier, the name, the conditions and the sensors come from it.
-    It is `None` when bay 1 is a PCI slot.
+    It is `None` for a JBOF and when bay 1 is a PCI slot.
 
     A system whose SES device with bay 1 does not answer can be more than one enclosure. `enclosure2.query` then shows
     what is left of it, and most of these enclosures have no bays. `rackmount` is `None` and `bay_counts` is empty for

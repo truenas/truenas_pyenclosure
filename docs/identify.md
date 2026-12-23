@@ -24,6 +24,8 @@ enclosure that somebody connects again can have a new address.
 | `CommandLights` | F60, F100, F130 | It sends a command to the BMC, and the command has the number of the bay |
 | `RegisterLights` | R30, R60 | It changes bits in a light controller that is connected to the BMC |
 
+A bay of a JBOF is different, because the shelf is on the network. [jbof.md](jbof.md) explains how its light works.
+
 The BMC is a small computer on the main board that also works when the system is off. The library talks to it through
 [truenas_pyipmi](https://github.com/truenas/truenas_pyipmi).
 

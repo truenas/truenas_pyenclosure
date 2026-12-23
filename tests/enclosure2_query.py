@@ -89,3 +89,32 @@ def enclosure2_entry(enclosure: Enclosure, product_name: str) -> dict[str, Any]:
         "pci": device.address,
         "top_slots": enclosure.bay_counts[Side.TOP],
     }
+
+
+def jbof_entry(enclosure: Enclosure, reported_identifier: str) -> dict[str, Any]:
+    """Return a JBOF as `enclosure2.query` shows it, without the label of the user."""
+    numbers = [bay.number for bay in enclosure.bays]
+    elements: dict[str, dict[str, Any]] = {SLOT_KIND: {}}
+    for bay in enclosure.bays:
+        shown = bay_row(bay, enclosure.model, numbers)
+        shown["original"]["enclosure_id"] = enclosure.identifier
+        elements[SLOT_KIND][str(bay.number)] = shown
+    for sensor in enclosure.sensors:
+        shown = row(sensor.name, sensor.status_text, sensor.reading_text, sensor.status)
+        elements.setdefault(sensor.kind, {})[sensor.key] = shown | {"descriptor": sensor.name}
+    return {
+        "name": enclosure.name,
+        "model": enclosure.model,
+        "controller": enclosure.is_controller,
+        "dmi": reported_identifier,
+        "status": list(enclosure.conditions),
+        "id": enclosure.identifier,
+        "bsg": None,
+        "sg": None,
+        "elements": elements,
+        "rackmount": enclosure.rackmount,
+        "top_loaded": enclosure.bay_counts[Side.TOP] > 0,
+        "front_slots": enclosure.bay_counts[Side.FRONT],
+        "rear_slots": enclosure.bay_counts[Side.REAR],
+        "internal_slots": enclosure.bay_counts[Side.INTERNAL],
+    }
