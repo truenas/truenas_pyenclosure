@@ -36,6 +36,16 @@ The library also reads the SES pages of each device in `class/enclosure` through
 The library does not read the `locate` file of a slot. The kernel sends a command to the enclosure each time that
 somebody reads this file. SES page `0x02` has the state of all lights in one command.
 
+## Systems with many drives
+
+A system can have more than 1,000 drives in many JBODs, so the time to read the machine is important.
+
+- The SES devices are read at the same time in threads. Almost all of this time goes into waiting for an answer, so the
+  library does not have to wait for one JBOD after the other.
+- The devices stay in the order in which the kernel lists them, because this order decides which device is first on some
+  platforms.
+- The files in `/sys` are opened with `os.open`, because `pathlib` is much slower and there is a file for each slot.
+
 ## Example, which drive is in a slot
 
 This is slot 0 of the JBOD in `tests/captures/m60.json`. The JBOD has the SCSI address `0:0:24:0`.

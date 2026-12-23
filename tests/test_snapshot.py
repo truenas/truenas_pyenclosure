@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import threading
 from typing import Any
 
 import pytest
@@ -26,6 +27,7 @@ from truenas_pyenclosure.snapshot import (
     read_capture,
     store,
 )
+from truenas_pyenclosure.snapshot.take import SysfsReader
 
 CAPTURES = tuple(sorted((Path(__file__).parent / "captures").glob("*.json")))
 HBA = "0:0:0:0"
@@ -141,6 +143,51 @@ def test_each_device_is_opened_for_reading_and_closed(
         with pytest.raises(OSError) as error:
             os.fstat(fd)
         assert error.value.errno == errno.EBADF
+
+
+def test_the_devices_are_read_at_the_same_time(
+    tmp_path: Path, h30: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    both_devices = threading.Barrier(2, timeout=5)
+
+    def send(fd: int, cdb: bytes, **lengths: int) -> bytes:
+        both_devices.wait()
+        return send_command(fd, cdb, **lengths)
+
+    monkeypatch.setattr(read, "send_command", send)
+    build_machine(tmp_path, h30)
+    assert set(read_capture(tmp_path).pages) == {HBA, SES}
+
+
+def test_the_devices_have_the_order_of_the_kernel_when_the_first_one_answers_last(
+    tmp_path: Path, h30: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    build_machine(tmp_path, h30)
+    listed = os.listdir(tmp_path / "sys/class/enclosure")
+    first = next((tmp_path / "sys/bus/scsi/devices" / listed[0] / "scsi_generic").iterdir()).name
+    other_is_done = threading.Event()
+
+    def read_device(path: Path) -> dict[int, bytes]:
+        if path.name == first:
+            assert other_is_done.wait(timeout=5)
+        else:
+            other_is_done.set()
+        return {}
+
+    monkeypatch.setattr("truenas_pyenclosure.snapshot.take.read_device", read_device)
+    assert len(listed) == 2
+    assert list(read_capture(tmp_path).pages) == listed
+
+
+def test_each_file_of_sysfs_is_closed(tmp_path: Path) -> None:
+    (tmp_path / "file").write_text("1\n")
+    (tmp_path / "directory").mkdir()
+    sysfs = SysfsReader(tmp_path)
+    before = os.listdir("/dev/fd")
+    assert sysfs.read("file")
+    assert not sysfs.read("directory")
+    assert len(os.listdir("/dev/fd")) == len(before)
+    assert (sysfs.files, sysfs.problems) == ({"file": "1\n"}, ["directory: Is a directory"])
 
 
 def test_the_light_of_a_slot_is_not_read(tmp_path: Path, h30: dict[str, Any]) -> None:

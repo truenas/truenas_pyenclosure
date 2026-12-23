@@ -16,6 +16,7 @@ __all__ = (
     "SLOT_OK",
     "STATUS_PAGE",
     "SUPPORTED_PAGES_PAGE",
+    "SYSFS_FILE_LENGTH",
     "ElementType",
 )
 
@@ -39,6 +40,9 @@ SLOT_IDENTIFY = 0x000200
 # The first status byte is ENCLOSURE_STATUS_OK or ENCLOSURE_STATUS_NOT_INSTALLED of include/linux/enclosure.h.
 SLOT_OK = 0x01000000
 SLOT_NOT_INSTALLED = 0x05000000
+
+# The text of a file in sysfs is never longer than one page of memory, as in sysfs_kf_seq_show of fs/sysfs/file.c.
+SYSFS_FILE_LENGTH = 4096
 
 
 class ElementType(IntEnum):
