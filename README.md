@@ -14,8 +14,8 @@ A bay is one slot on one device. The entry of a platform is a list of these bays
 3. **A platform is data.** An entry says how to recognize the platform, where each bay is and how its light works. The
    shared code does not know the names of the platforms.
 4. **A bay has one slot number.** It is the number that the enclosure reports in SES page 0x0A. The status, the drive
-   and the light of the bay all come from this number. Three bays have a quirk that takes the status from a different
-   slot, because `enclosure2.query` does this.
+   and the light of the bay all come from this number. Three bays have their status on a different slot, and a
+   quirk says so.
 
 A layout that is different is data. Hardware or firmware that reports something wrong gets a quirk, which has a name
 and a reason and belongs only to the platforms that list it.

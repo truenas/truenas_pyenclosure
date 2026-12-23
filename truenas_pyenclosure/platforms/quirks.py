@@ -64,8 +64,8 @@ NO_CURRENT_IS_CRITICAL = Quirk(
 BAY_7_HAS_STATUS_OF_SLOT_3 = Quirk(
     name="bay-7-has-status-of-slot-3",
     reason=(
-        "enclosure2.query shows the drive of slot 5 in bay 7 of a MINI-3.0-X, and it shows the status and the text of "
-        "slot 3 there. API users get this answer today, so it must not change without a test on the hardware."
+        "The platform team gave us this layout for the MINI-3.0-X. Bay 7 has its drive on slot 5 and its status and "
+        "text on slot 3. Do not change this unless the platform team says so."
     ),
     status_slots=MappingProxyType({7: 3}),
 )
@@ -73,9 +73,9 @@ BAY_7_HAS_STATUS_OF_SLOT_3 = Quirk(
 BAYS_4_AND_8_SWAP_STATUS = Quirk(
     name="bays-4-and-8-swap-status",
     reason=(
-        "enclosure2.query shows the drive and the light of slot 7 in bay 4 of a V140 and a V160, and it shows the "
-        "status and the text of slot 6 there. Bay 8 has the drive and the light of slot 6 and the status and the text "
-        "of slot 7. API users get this answer today, so it must not change without a test on the hardware."
+        "The platform team gave us this layout for the V140 and the V160. Bay 4 has its drive and light on slot 7 and "
+        "its status and text on slot 6. Bay 8 has its drive and light on slot 6 and its status and text on slot 7. "
+        "See NAS-138747. Do not change this unless the platform team says so."
     ),
     status_slots=MappingProxyType({4: 6, 8: 7}),
 )

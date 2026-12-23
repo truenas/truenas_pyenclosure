@@ -132,10 +132,10 @@ class SwitchPortBays(NvmeBays):
 class Quirk:
     """Something about a platform that its entry cannot say, and what to do about it.
 
-    Most quirks are for hardware or firmware that reports something wrong. The other ones keep an answer of
-    `enclosure2.query` that does not agree with the rest of the entry.
+    Most quirks are for hardware or firmware that reports something wrong. The other ones are for a layout from the
+    platform team that one slot number for each bay cannot describe.
 
-    `reason` says what is wrong and on which platform and firmware it was seen.
+    `reason` says why the platform needs the quirk.
 
     `change_snapshot` returns the snapshot that the platform needs. Only the platforms that list the quirk get the
     changed snapshot. `is_false_alarm` says that the bad status of an element means nothing.

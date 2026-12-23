@@ -1,7 +1,7 @@
 # Quirks
 
-This page explains what the library does when the hardware or the firmware reports something that is wrong, and when
-`enclosure2.query` has an answer that an entry cannot describe.
+This page explains what the library does when the hardware or the firmware reports something that is wrong, and when the
+platform team gives a layout that one slot number for each bay cannot describe.
 [platforms.md](platforms.md) explains the rest of an entry.
 
 ## What is a quirk and what is not
@@ -9,17 +9,16 @@ This page explains what the library does when the hardware or the firmware repor
 A layout that is strange is not a quirk. The bays of an R10 count from left to right and its slots count from top to
 bottom, but everything that the R10 says is correct. This is data, and it belongs in `slots`.
 
-A quirk is for something that is wrong, or that is not the same on two systems of one model. It is also for an answer of
-`enclosure2.query` that does not agree with the rest of the entry, because that answer must not change. A quirk has a
-name and a reason, and it does nothing on a platform that does not list it. Somebody who reads the entry sees at once
-that the platform is special, and the reason says why.
+A quirk is for something that is wrong, or that is not the same on two systems of one model. It is also for a bay that
+has its drive and its status on different slots. A quirk has a name and a reason, and it does nothing on a platform that
+does not list it. Somebody who reads the entry sees at once that the platform is special, and the reason says why.
 
-| Quirk | Platform | What is wrong |
-|-------|----------|---------------|
+| Quirk | Platform | Why it is necessary |
+|-------|----------|---------------------|
 | `OLD_R60_SLOT_NUMBERS` | R60 | The PCI slots of the bays have different numbers on some systems |
 | `NO_CURRENT_IS_CRITICAL` | ES60G2 | A current sensor is critical when nothing is wrong |
-| `BAY_7_HAS_STATUS_OF_SLOT_3` | MINI-3.0-X | Nothing is known to be wrong. `enclosure2.query` takes the drive and the status of bay 7 from different slots. |
-| `BAYS_4_AND_8_SWAP_STATUS` | V140, V160 | Nothing is known to be wrong. `enclosure2.query` takes the drive and the status of bays 4 and 8 from different slots. |
+| `BAY_7_HAS_STATUS_OF_SLOT_3` | MINI-3.0-X | The layout from the platform team has the drive and the status of bay 7 on different slots |
+| `BAYS_4_AND_8_SWAP_STATUS` | V140, V160 | The layout from the platform team has the drive and the status of these bays on different slots |
 
 ## The three kinds
 
@@ -74,33 +73,30 @@ NAS-140225 has the system on which this was seen. Its ES60G2 has firmware 4011.
 
 ## Bay 7 of a MINI-3.0-X
 
-`enclosure2.query` shows the drive of slot 5 of the second AHCI controller in bay 7. It shows the status and the text of
-slot 3 of the same controller there. This is so on each MINI-3.0-X whose version in DMI is not `1.0`.
+The platform team gave us this layout. Bay 7 has its drive on slot 5 of the second AHCI controller, and its status and
+text on slot 3 of the same controller. A MINI-3.0-X with version `1.0` in DMI has a different layout and does not need
+the quirk.
 
-The entry has slot 5 for bay 7, and the quirk has slot 3 for its status and its text. Do not remove it without a test on
-the hardware.
+The entry has slot 5 and the quirk has slot 3. Do not change this unless the platform team says so.
 
 ## Bays 4 and 8 of a V140 and a V160
 
-These two bays are on the same HBA. `enclosure2.query` shows this for them.
+The platform team gave us this layout. Both bays are on the same HBA. NAS-138747 is the ticket for it.
 
 | Bay | Drive and light | Status and text |
 |-----|-----------------|-----------------|
 | 4 | Slot 7 | Slot 6 |
 | 8 | Slot 6 | Slot 7 |
 
-The difference is visible only when the two slots do not have the same status. When bay 4 is empty and bay 8 has a drive,
-bay 4 is `OK` and bay 8 is `Not installed`. The bays with the slots 6 and 7 of the other HBA are 22 and 18, and they show
-the status of their own slots.
-
-The entry has the slot of the drive and the light, and the quirk has the slot of the status and the text. Do not remove
-it without a test on the hardware.
+The entry has the slot of the drive and the light, and the quirk has the slot of the status and the text. Slots 6 and 7
+of the other HBA are bays 22 and 18, and they do not need the quirk. Do not change this unless the platform team says
+so.
 
 ## How to add a quirk
 
 1. Make sure that a quirk is necessary. When only the layout is different, change `slots`.
 2. Write the function and the `Quirk` in `truenas_pyenclosure/platforms/quirks.py`. Keep the function as narrow as
    possible, because it must not hide a real problem.
-3. Write the reason. Say what is wrong, and on which platform and firmware it was seen.
+3. Write the reason. Say what is wrong, and on which platform and firmware it was seen. For a layout, say who gave it.
 4. Add the quirk to `quirks` in the entry.
 5. Add a capture of a system that has the problem, and a test in `tests/test_quirks.py` that fails without the quirk.
