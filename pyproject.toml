@@ -11,7 +11,7 @@ requires-python = ">=3.13"
 license = "LGPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [{ name = "TrueNAS Engineering", email = "dev@truenas.com" }]
-dependencies = ["truenas-pydisk>=1.5.0", "truenas-pyipmi>=0.1.0"]
+dependencies = ["truenas-pydisk", "truenas-pyipmi"]
 
 [project.urls]
 Repository = "https://github.com/truenas/truenas_pyenclosure"
