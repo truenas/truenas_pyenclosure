@@ -91,6 +91,17 @@ def enclosure2_entry(enclosure: Enclosure, product_name: str) -> dict[str, Any]:
     }
 
 
+def take_equal_rows(first: dict[str, Any], second: dict[str, Any], answer: dict[str, Any]) -> None:
+    """Replace each row of `first` that is not in the answer of middleware with the row of `second`.
+
+    An element can change between two reads, so a test takes the read that agrees with middleware.
+    """
+    for kind, rows in answer["elements"].items():
+        for key, expected in rows.items():
+            if first["elements"][kind][key] != expected:
+                first["elements"][kind][key] = second["elements"][kind][key]
+
+
 def jbof_entry(enclosure: Enclosure, reported_identifier: str) -> dict[str, Any]:
     """Return a JBOF as `enclosure2.query` shows it, without the label of the user."""
     numbers = [bay.number for bay in enclosure.bays]

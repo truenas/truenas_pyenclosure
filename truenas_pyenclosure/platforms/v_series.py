@@ -3,7 +3,7 @@ from __future__ import annotations
 from types import MappingProxyType
 
 from truenas_pyenclosure.platforms.quirks import BAYS_4_AND_8_SWAP_STATUS
-from truenas_pyenclosure.platforms.types import Controller, Order, SesBays, Side, in_order
+from truenas_pyenclosure.platforms.types import Controller, SesBays, Side, in_order
 
 __all__ = ("REAR", "V1XX", "V2XX")
 
@@ -22,7 +22,6 @@ V1XX = Controller(
         SesBays(
             names=("BROADCOM VirtualSES",),
             devices=2,
-            order=Order.IDENTIFIER,
             position=0,
             side=Side.FRONT,
             slots=MappingProxyType({1: 0, 2: 3, 3: 4, 4: 7, 5: 1, 6: 2, 7: 5, 8: 6, 9: 8, 10: 11, 13: 9, 14: 10}),
@@ -30,7 +29,6 @@ V1XX = Controller(
         SesBays(
             names=("BROADCOM VirtualSES",),
             devices=2,
-            order=Order.IDENTIFIER,
             position=1,
             side=Side.FRONT,
             slots=MappingProxyType(

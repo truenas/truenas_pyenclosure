@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-import json
 import os
 from pathlib import Path
 
@@ -10,7 +8,7 @@ from truenas_pyipmi import i2c
 from truenas_pyipmi.constants import CC_INSUFFICIENT_PRIVILEGE, CMD_MASTER_WRITE_READ, NETFN_APP
 from truenas_pyipmi.errors import CompletionError
 
-from tests.support import CAPTURES, build_machine, load_snapshot
+from tests.support import CAPTURES, build_machine, load_capture, load_snapshot
 from truenas_pyenclosure import identify
 from truenas_pyenclosure.bays import Bay
 from truenas_pyenclosure.errors import LightRefusedError, NoLightError
@@ -68,30 +66,22 @@ def lights_on(root: Path) -> set[tuple[str, str]]:
     return {(file.parts[-3], file.parts[-2]) for file in files if file.read_text() == "1"}
 
 
-@pytest.fixture
-def machine(tmp_path: Path) -> Callable[[str], dict[int, Bay]]:
-    """Build the machine of a capture with all lights off, and return the bays of the system."""
-
-    def build(name: str) -> dict[int, Bay]:
-        (path,) = (path for path in CAPTURES if path.stem == name)
-        build_machine(tmp_path, json.loads(path.read_text()))
-        for file in (tmp_path / "sys/class/enclosure").glob("*/*/slot"):
-            file.with_name("locate").write_text("0")
-        return find_bays(name)
-
-    return build
+def build_machine_with_lights(root: Path, name: str) -> None:
+    """Build the machine of a capture with all lights off."""
+    build_machine(root, load_capture(name))
+    for file in (root / "sys/class/enclosure").glob("*/*/slot"):
+        file.with_name("locate").write_text("0")
 
 
 @pytest.mark.parametrize("path", CAPTURES, ids=lambda path: path.stem)
-def test_the_light_is_on_the_slot_of_the_drive(
-    path: Path, tmp_path: Path, machine: Callable[[str], dict[int, Bay]]
-) -> None:
-    machine(path.stem)
+def test_the_light_is_on_the_slot_of_the_drive(path: Path, tmp_path: Path) -> None:
+    build_machine_with_lights(tmp_path, path.stem)
     for enclosure in resolve(load_snapshot(path.stem)).enclosures:
         for bay in enclosure.bays:
             if bay.ses_slot is None or not bay.can_identify:
                 continue
             set_identify(bay, on=True, root=tmp_path)
+            # This also fails when the light of the bay before this one is still on.
             ((address, directory),) = lights_on(tmp_path)
             slot = tmp_path / "sys/class/enclosure" / address / directory
             assert address == bay.ses_slot.device.address
@@ -101,7 +91,7 @@ def test_the_light_is_on_the_slot_of_the_drive(
                 drive = (tmp_path / "sys/class/block" / bay.drive).resolve()
                 assert drive.is_relative_to((slot / "device").resolve())
             set_identify(bay, on=False, root=tmp_path)
-            assert lights_on(tmp_path) == set()
+    assert lights_on(tmp_path) == set()
 
 
 @pytest.mark.parametrize(
@@ -117,10 +107,9 @@ def test_the_light_is_on_the_slot_of_the_drive(
         ("v260", 11, ("3:0:0:0", "slot13")),
     ),
 )
-def test_the_slot_of_a_bay(
-    name: str, bay: int, slot: tuple[str, str], tmp_path: Path, machine: Callable[[str], dict[int, Bay]]
-) -> None:
-    set_identify(machine(name)[bay], on=True, root=tmp_path)
+def test_the_slot_of_a_bay(name: str, bay: int, slot: tuple[str, str], tmp_path: Path) -> None:
+    build_machine_with_lights(tmp_path, name)
+    set_identify(find_bays(name)[bay], on=True, root=tmp_path)
     assert lights_on(tmp_path) == {slot}
 
 

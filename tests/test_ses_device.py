@@ -27,12 +27,12 @@ def test_a_device_with_all_pages() -> None:
     assert device.identifier == "5000000000000001"
     assert device.conditions == ("OK",)
     assert [element.number for element in device.elements] == [0, 1, 2, 3, 4]
-    assert [element.is_overall for element in device.elements] == [True, False, True, False, False]
+    assert [element.kind for element in device.elements] == [0x03, 0x03, 0x17, 0x17, 0x17]
     assert device.elements[1] == Element(
-        number=1, kind=0x03, is_overall=False, status=0x01012C00, descriptor="Fan 1", slot=None, slot_reported=False
+        number=1, kind=0x03, status=0x01012C00, descriptor="Fan 1", slot=None, slot_reported=False
     )
     assert device.elements[4] == Element(
-        number=4, kind=0x17, is_overall=False, status=0x05000200, descriptor=None, slot=6, slot_reported=True
+        number=4, kind=0x17, status=0x05000200, descriptor=None, slot=6, slot_reported=True
     )
 
 

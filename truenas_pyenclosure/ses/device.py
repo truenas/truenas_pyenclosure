@@ -29,8 +29,8 @@ SLOT_TYPES = frozenset((ElementType.DEVICE_SLOT, ElementType.ARRAY_DEVICE_SLOT))
 class Element:
     """One part of an enclosure that has a status, such as a slot, a fan or a temperature sensor.
 
-    `number` is the position of the element in the pages, and `enclosure2.query` shows it. `is_overall` is true for the
-    element that stands for all elements of a type. `status` is the four status bytes as one number.
+    `number` is the position of the element in the pages, and `enclosure2.query` shows it. `status` is the four status
+    bytes as one number.
 
     `slot` is the slot number that the kernel also uses. It is `None` when the element is not a slot, or when its number
     belongs to a different slot. `slot_reported` is true when the enclosure reports the number, and false when the
@@ -39,7 +39,6 @@ class Element:
 
     number: int
     kind: int
-    is_overall: bool
     status: int
     descriptor: str | None
     slot: int | None
@@ -100,9 +99,8 @@ def parse_device(pages: Mapping[int, bytes]) -> SesDevice:
         if page not in pages:
             raise PageError(f"SES page {page:#04x} is missing")
     configuration = parse_configuration(pages[CONFIGURATION_PAGE])
-    kinds = [
-        (group.kind, is_overall) for group in configuration.groups for is_overall in (True, *(False,) * group.count)
-    ]
+    # Each group starts with an element that stands for all of its elements.
+    kinds = [group.kind for group in configuration.groups for _ in range(1 + group.count)]
     status = parse_status(pages[STATUS_PAGE], len(kinds))
     texts: tuple[str | None, ...] = (None,) * len(kinds)
     if DESCRIPTOR_PAGE in pages:
@@ -118,12 +116,11 @@ def parse_device(pages: Mapping[int, bytes]) -> SesDevice:
             Element(
                 number=number,
                 kind=kind,
-                is_overall=is_overall,
                 status=value,
                 descriptor=text,
                 slot=reported.get(number, positions.get(number)),
                 slot_reported=number in reported,
             )
-            for number, ((kind, is_overall), value, text) in enumerate(zip(kinds, status.values, texts, strict=True))
+            for number, (kind, value, text) in enumerate(zip(kinds, status.values, texts, strict=True))
         ),
     )

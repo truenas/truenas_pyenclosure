@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import replace
 import errno
 import fcntl
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from truenas_pydisk.errors import CommandError
 
-from tests.support import build_machine
+from tests.support import CAPTURES, build_machine, load_capture, load_snapshot, make_snapshot
 from tools import capture as tool
 from truenas_pyenclosure.ses import read
 from truenas_pyenclosure.snapshot import (
@@ -31,7 +31,6 @@ from truenas_pyenclosure.snapshot import (
 )
 from truenas_pyenclosure.snapshot.take import SysfsReader
 
-CAPTURES = tuple(sorted((Path(__file__).parent / "captures").glob("*.json")))
 HBA = "0:0:0:0"
 SES = "5:0:0:0"
 
@@ -51,19 +50,7 @@ def fake_devices(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def h30() -> dict[str, Any]:
     """A system with two SES devices, the HBA at `HBA` and an AHCI device at `SES`."""
-    data: dict[str, Any] = json.loads((Path(__file__).parent / "captures" / "h30.json").read_text())
-    return data
-
-
-@pytest.fixture
-def take(tmp_path: Path, h30: dict[str, Any]) -> Callable[[], Snapshot]:
-    """Build the H30 as the test changed it and take a snapshot of it."""
-
-    def build_and_read() -> Snapshot:
-        build_machine(tmp_path, h30)
-        return parse_capture(read_capture(tmp_path))
-
-    return build_and_read
+    return load_capture("h30")
 
 
 def in_order(snapshot: Snapshot) -> Snapshot:
@@ -82,7 +69,7 @@ def test_a_machine_and_its_capture_give_the_same_snapshot(path: Path, tmp_path: 
 
 
 def test_the_values_of_an_m60() -> None:
-    snapshot = parse_capture(capture_from_json((Path(__file__).parent / "captures" / "m60.json").read_text()))
+    snapshot = load_snapshot("m60")
     assert (snapshot.product_name, snapshot.product_version, snapshot.bios_version) == (
         "TRUENAS-M60-HA",
         "3.0",
@@ -104,17 +91,17 @@ def test_only_disks_are_saved_from_the_block_devices(tmp_path: Path, h30: dict[s
     assert {path for path in read_capture(tmp_path).links if path.startswith("class/block/")} == disks
 
 
+def check_and_send(opened: set[int], fd: int, cdb: bytes, **lengths: int) -> bytes:
+    opened.add(fd)
+    assert fcntl.fcntl(fd, fcntl.F_GETFL) & (os.O_ACCMODE | os.O_NONBLOCK) == os.O_RDONLY | os.O_NONBLOCK
+    return send_command(fd, cdb, **lengths)
+
+
 def test_each_device_is_opened_for_reading_and_closed(
     tmp_path: Path, h30: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    opened = set()
-
-    def send(fd: int, cdb: bytes, **lengths: int) -> bytes:
-        opened.add(fd)
-        assert fcntl.fcntl(fd, fcntl.F_GETFL) & (os.O_ACCMODE | os.O_NONBLOCK) == os.O_RDONLY | os.O_NONBLOCK
-        return send_command(fd, cdb, **lengths)
-
-    monkeypatch.setattr(read, "send_command", send)
+    opened: set[int] = set()
+    monkeypatch.setattr(read, "send_command", partial(check_and_send, opened))
     build_machine(tmp_path, h30)
     del h30["pages"][HBA]["0x02"]
     read_capture(tmp_path)
@@ -125,18 +112,25 @@ def test_each_device_is_opened_for_reading_and_closed(
         assert error.value.errno == errno.EBADF
 
 
+def wait_and_send(both_devices: threading.Barrier, fd: int, cdb: bytes, **lengths: int) -> bytes:
+    both_devices.wait()
+    return send_command(fd, cdb, **lengths)
+
+
 def test_the_devices_are_read_at_the_same_time(
     tmp_path: Path, h30: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    both_devices = threading.Barrier(2, timeout=5)
-
-    def send(fd: int, cdb: bytes, **lengths: int) -> bytes:
-        both_devices.wait()
-        return send_command(fd, cdb, **lengths)
-
-    monkeypatch.setattr(read, "send_command", send)
+    monkeypatch.setattr(read, "send_command", partial(wait_and_send, threading.Barrier(2, timeout=5)))
     build_machine(tmp_path, h30)
     assert set(read_capture(tmp_path).pages) == {HBA, SES}
+
+
+def read_first_device_last(first: str, other_is_done: threading.Event, path: Path) -> dict[int, bytes]:
+    if path.name == first:
+        assert other_is_done.wait(timeout=5)
+    else:
+        other_is_done.set()
+    return {}
 
 
 def test_the_devices_have_the_order_of_the_kernel_when_the_first_one_answers_last(
@@ -145,16 +139,8 @@ def test_the_devices_have_the_order_of_the_kernel_when_the_first_one_answers_las
     build_machine(tmp_path, h30)
     listed = os.listdir(tmp_path / "sys/class/enclosure")
     first = next((tmp_path / "sys/bus/scsi/devices" / listed[0] / "scsi_generic").iterdir()).name
-    other_is_done = threading.Event()
-
-    def read_device(path: Path) -> dict[int, bytes]:
-        if path.name == first:
-            assert other_is_done.wait(timeout=5)
-        else:
-            other_is_done.set()
-        return {}
-
-    monkeypatch.setattr("truenas_pyenclosure.snapshot.take.read_device", read_device)
+    fake = partial(read_first_device_last, first, threading.Event())
+    monkeypatch.setattr("truenas_pyenclosure.snapshot.take.read_device", fake)
     assert len(listed) == 2
     assert list(read_capture(tmp_path).pages) == listed
 
@@ -191,13 +177,14 @@ def test_a_machine_without_enclosures(tmp_path: Path) -> None:
     ],
 )
 def test_a_broken_device_does_not_hide_the_others(
-    take: Callable[[], Snapshot], h30: dict[str, Any], page: str, contents: str | None, problem: str
+    tmp_path: Path, h30: dict[str, Any], page: str, contents: str | None, problem: str
 ) -> None:
     if contents is None:
         del h30["pages"][HBA][page]
     else:
         h30["pages"][HBA][page] = contents
-    snapshot = take()
+    build_machine(tmp_path, h30)
+    snapshot = parse_capture(read_capture(tmp_path))
     assert [device.address for device in snapshot.devices] == [SES]
     assert len(snapshot.problems) == 1
     assert snapshot.problems[0].startswith(f"{HBA}: {problem}")
@@ -213,13 +200,12 @@ def test_a_device_without_a_file_in_dev_does_not_hide_the_others(tmp_path: Path,
     assert snapshot.problems[0].startswith(f"{HBA}: [Errno 2]")
 
 
-def test_a_device_without_an_sg_name_does_not_hide_the_others(
-    take: Callable[[], Snapshot], h30: dict[str, Any]
-) -> None:
+def test_a_device_without_an_sg_name_does_not_hide_the_others(tmp_path: Path, h30: dict[str, Any]) -> None:
     for path, target in tuple(h30["links"].items()):
         if path.startswith("class/scsi_generic/") and f"/{HBA}/" in target:
             del h30["links"][path]
-    snapshot = take()
+    build_machine(tmp_path, h30)
+    snapshot = parse_capture(read_capture(tmp_path))
     assert [device.address for device in snapshot.devices] == [SES]
     assert snapshot.problems == (f"{HBA}: there is no sg device",)
 
@@ -258,9 +244,9 @@ def test_two_drives_with_one_slot_number_are_a_problem(h30: dict[str, Any]) -> N
     prefix = f"class/enclosure/{HBA}/"
     first, second = sorted(path for path in h30["links"] if path.startswith(prefix))[:2]
     slots = [int(h30["files"][path.removesuffix("device") + "slot"]) for path in (first, second)]
-    before = parse_capture(capture_from_json(json.dumps(h30)))
+    before = make_snapshot(h30)
     h30["files"][second.removesuffix("device") + "slot"] = f"{slots[0]}\n"
-    after = parse_capture(capture_from_json(json.dumps(h30)))
+    after = make_snapshot(h30)
     drives = [next(device for device in state.devices if device.address == HBA).drives for state in (before, after)]
     names = sorted(str(drives[0][slot]) for slot in slots)
     assert drives[1][slots[0]] is None
@@ -274,10 +260,10 @@ def test_the_first_disk_of_an_nvme_controller_is_the_drive() -> None:
 
 
 def test_a_pci_device_that_went_away_during_the_read_is_left_out(h30: dict[str, Any]) -> None:
-    before = parse_capture(capture_from_json(json.dumps(h30))).pci_devices
+    before = make_snapshot(h30).pci_devices
     gone, half_gone = tuple(before)[:2]
     del h30["files"][f"bus/pci/devices/{gone}/vendor"], h30["files"][f"bus/pci/devices/{half_gone}/device"]
-    after = parse_capture(capture_from_json(json.dumps(h30))).pci_devices
+    after = make_snapshot(h30).pci_devices
     assert after == {address: device for address, device in before.items() if address not in (gone, half_gone)}
 
 
@@ -304,7 +290,7 @@ def test_the_problems_of_a_capture_are_in_the_snapshot() -> None:
 
 @pytest.mark.parametrize("name", ("h30", "v260"))
 def test_the_order_of_two_directories_with_one_number_does_not_matter(name: str) -> None:
-    capture = capture_from_json((Path(__file__).parent / "captures" / f"{name}.json").read_text())
+    capture = capture_from_json(json.dumps(load_capture(name)))
     turned = replace(capture, files=dict(reversed(tuple(capture.files.items()))))
     expected = {device.address: device.directories for device in parse_capture(capture).devices}
     assert {device.address: device.directories for device in parse_capture(turned).devices} == expected
@@ -312,7 +298,7 @@ def test_the_order_of_two_directories_with_one_number_does_not_matter(name: str)
 
 def test_a_slot_whose_directory_is_not_certain_has_no_directory(h30: dict[str, Any]) -> None:
     h30["files"][f"class/enclosure/{HBA}/a different name/slot"] = "4\n"
-    (hba,) = (device for device in parse_capture(capture_from_json(json.dumps(h30))).devices if device.address == HBA)
+    (hba,) = (device for device in make_snapshot(h30).devices if device.address == HBA)
     assert 4 not in hba.directories
     assert set(hba.drives) - set(hba.directories) == {4}
 

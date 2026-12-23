@@ -10,9 +10,9 @@ from types import MappingProxyType
 
 import pytest
 
-from tests.support import CAPTURES
+from tests.support import CAPTURES, MODELS
 import truenas_pyenclosure
-from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, NvmeBays, Order, RegisterLights, SesBays, in_order
+from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, NvmeBays, RegisterLights, SesBays, in_order
 
 type Groups = tuple[SesBays | NvmeBays, ...]
 
@@ -21,7 +21,6 @@ PLATFORMS: dict[str, Groups] = {
     **{"/".join((*entry.models, *filter(None, (entry.version,)))): entry.bays for entry in CONTROLLERS},
     **{jbod.model: (jbod.bays,) for jbod in JBODS},
 }
-MODELS = (*(model for controller in CONTROLLERS for model in controller.models), *(jbod.model for jbod in JBODS))
 # A new model must not come into this list.
 WITHOUT_CAPTURE = frozenset(
     ("F130", "MINI-3.0-E", "MINI-3.0-E+", "MINI-3.0-X", "MINI-3.0-XL+", "R20A", "V280", "X10")
@@ -55,10 +54,10 @@ def test_each_of_several_devices_has_a_position(groups: Groups) -> None:
         if isinstance(group, SesBays):
             by_names.setdefault((group.names, group.identifier), []).append(group)
     for same in by_names.values():
-        if same[0].order is None:
-            assert [group.position for group in same] == [0]
+        if len(same) == 1:
+            assert same[0].position is None
         else:
-            assert {(group.devices, group.order) for group in same} == {(len(same), same[0].order)}
+            assert {(group.devices, group.hbas) for group in same} == {(len(same), same[0].hbas)}
             assert [group.position for group in same] == list(range(len(same)))
 
 
@@ -95,10 +94,10 @@ def test_only_the_end_of_a_name_can_be_any_text(groups: Groups) -> None:
                 assert not set("*?[]") & set(name.removesuffix("*")), name
 
 
-def test_only_an_order_by_hba_has_hbas() -> None:
-    groups = [group for entry in CONTROLLERS for group in entry.bays if isinstance(group, SesBays)]
-    for group in (*groups, *(jbod.bays for jbod in JBODS)):
-        assert (group.order is Order.HBA) == (group.hbas is not None)
+def test_a_device_without_a_position_has_no_field_that_needs_one(groups: Groups) -> None:
+    for group in groups:
+        if isinstance(group, SesBays) and group.position is None:
+            assert (group.hbas, group.allow_missing) == (None, False)
 
 
 def test_each_light_is_only_the_light_of_one_bay(groups: Groups) -> None:
@@ -112,7 +111,7 @@ def test_each_light_is_only_the_light_of_one_bay(groups: Groups) -> None:
 
 def test_each_model_is_in_a_capture() -> None:
     captured = {entry["model"] for path in CAPTURES for entry in json.loads(path.read_text())["enclosure2_query"]}
-    assert set(MODELS) - captured == WITHOUT_CAPTURE
+    assert MODELS - captured == WITHOUT_CAPTURE
 
 
 def test_the_slots_can_start_at_a_different_number() -> None:

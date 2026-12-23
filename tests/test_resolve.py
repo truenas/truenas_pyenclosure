@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
@@ -8,38 +7,19 @@ from typing import Any
 
 import pytest
 
-from tests.enclosure2_query import enclosure2_entry
-from tests.support import load_snapshot, read_snapshots
+from tests.enclosure2_query import enclosure2_entry, take_equal_rows
+from tests.support import MODELS, change, change_elements, change_slot, load_snapshot, read_snapshots
 from truenas_pyenclosure.bays import SLOT_KIND, Sensor
 from truenas_pyenclosure.constants import ElementType
-from truenas_pyenclosure.platforms import CONTROLLERS, JBODS, Controller, PciSlotBays, Side
+from truenas_pyenclosure.platforms import Controller, PciSlotBays, Side
 from truenas_pyenclosure.resolve import Enclosure, model_name, resolve, resolve_controller
-from truenas_pyenclosure.ses import Element
-from truenas_pyenclosure.snapshot import EnclosureDevice, Snapshot
-
-MODELS = frozenset(
-    (*(model for controller in CONTROLLERS for model in controller.models), *(jbod.model for jbod in JBODS))
-)
+from truenas_pyenclosure.snapshot import Snapshot
 
 
 def without(snapshot: Snapshot, address: str) -> Snapshot:
     devices = tuple(device for device in snapshot.devices if device.address != address)
     assert len(devices) == len(snapshot.devices) - 1
     return replace(snapshot, devices=devices)
-
-
-def change(snapshot: Snapshot, address: str, edit: Callable[[EnclosureDevice], EnclosureDevice]) -> Snapshot:
-    assert address in {device.address for device in snapshot.devices}
-    devices = tuple(edit(device) if device.address == address else device for device in snapshot.devices)
-    return replace(snapshot, devices=devices)
-
-
-def change_elements(device: EnclosureDevice, edit: Callable[[Element], Element]) -> EnclosureDevice:
-    return replace(device, ses=replace(device.ses, elements=tuple(edit(element) for element in device.ses.elements)))
-
-
-def change_slot(device: EnclosureDevice, slot: int, **values: Any) -> EnclosureDevice:
-    return change_elements(device, lambda element: replace(element, **values) if element.slot == slot else element)
 
 
 def drives(enclosure: Enclosure) -> dict[int, str | None]:
@@ -64,11 +44,7 @@ def test_each_enclosure_is_the_same_as_in_middleware(capture_path: Path, capture
         # INFO can be set in one read and clear in the next one.
         status = set(answer.pop("status")) - {"OK", "INFO"}
         assert status in [set(entry.pop("status")) - {"OK", "INFO"} for entry in (first, second)]
-        for kind, rows in answer["elements"].items():
-            for number, row in rows.items():
-                # An element can change between two reads, so take the read that agrees with middleware.
-                if first["elements"][kind][number] != row:
-                    first["elements"][kind][number] = second["elements"][kind][number]
+        take_equal_rows(first, second, answer)
         if capture_path.stem == "r60_old_bios":
             # This version of TrueNAS does not know the slot numbers of this BIOS, so it shows each bay as empty.
             for wrong, row in zip(*(entry["elements"]["Array Device Slot"].values() for entry in (answer, first))):
@@ -329,13 +305,7 @@ def test_a_missing_slot_does_not_hide_the_other_bays() -> None:
 
 
 def test_a_slot_that_is_unsupported_is_not_shown() -> None:
-    snapshot = change(
-        load_snapshot("m60"),
-        "2:0:1:0",
-        lambda device: change_elements(
-            device, lambda element: replace(element, status=0x00000200) if element.slot == 7 else element
-        ),
-    )
+    snapshot = change(load_snapshot("m60"), "2:0:1:0", lambda device: change_slot(device, 7, status=0x00000200))
     es102 = resolve(snapshot).enclosures[1]
     assert set(range(1, 103)) - {bay.number for bay in es102.bays} == {8}
 

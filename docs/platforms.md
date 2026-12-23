@@ -119,18 +119,16 @@ other field is necessary.
 Some products have two devices that look the same. `devices=2` says that there must be two, and there are two ways to
 find the right one.
 
-**The devices have the same slot numbers.** Both expanders of an R40 have the slots 0 to 23. `order` says how to sort
-the devices, and `position` says which one is meant.
+**The devices have the same slot numbers.** Both expanders of an R40 have the slots 0 to 23. `position` says which
+device is meant, and the first device is 0.
 
 ```python
-SesBays(names=EXPANDERS, devices=2, order=Order.HBA, hbas=R40_HBAS, position=0, ...)  # bays 1 to 24
-SesBays(names=EXPANDERS, devices=2, order=Order.HBA, hbas=R40_HBAS, position=1, ...)  # bays 25 to 48
+SesBays(names=EXPANDERS, devices=2, position=0, hbas=R40_HBAS, ...)  # bays 1 to 24
+SesBays(names=EXPANDERS, devices=2, position=1, hbas=R40_HBAS, ...)  # bays 25 to 48
 ```
 
-| Order | The first device is |
-|-------|---------------------|
-| `Order.IDENTIFIER` | The one with the lowest identifier |
-| `Order.HBA` | The one on the first HBA in `hbas`, and on one HBA the one with the lowest identifier |
+The device with the lowest identifier is first. A product whose devices can be on two HBAs also has `hbas`, and then the
+device on the first HBA in `hbas` is first.
 
 The expanders of an R40 have the same name and the same firmware, so there is no sure way to know which one has bays 1 to
 24. The platform team knows about this. The SCSI address, such as `0:0:9:0`, does not help, because the lower one does
@@ -143,14 +141,20 @@ not always have the first bays. The library makes the same choice as middleware.
 | Any other two HBAs | The one that the kernel lists last | No |
 
 **Each device reports only its own slots.** The rear bays of a V160 are on one chip that shows itself as two devices.
-One of them reports the slots 1 to 4, and the other one reports no slots. No order is necessary, because a bay is on the
-device that reports its slot.
+One of them reports the slots 1 to 4, and the other one reports no slots. No position is necessary, because a bay is on
+the device that reports its slot.
 
 ### Devices of the kernel
 
 The kernel makes an SES device for each AHCI controller, and all of them have the name `AHCI SGPIOEnclosure`. Their
-identifiers are always `3000000000000001`, `3000000000000002` and so on, so `identifier` says which one has the bays. A
-product that has no bays there does not name the device, and nothing else is necessary to ignore it.
+identifiers are always `3000000000000001`, `3000000000000002` and so on, so `identifier` says which one has the bays.
+`platforms/ahci.py` has the first two of these devices, and an entry copies one and gives it the slots.
+
+```python
+replace(SECOND_AHCI, slots=in_order(range(5, 7), first_slot=0))  # bays 5 and 6
+```
+
+A product that has no bays there does not name the device, and nothing else is necessary to ignore it.
 
 ## NVMe bays without an SES device
 

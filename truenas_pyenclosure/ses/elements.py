@@ -22,7 +22,7 @@ __all__ = (
 
 # API users see the names in this file through enclosure2.query, so do not correct them. This includes
 # "SCSI Port/Transciever".
-TYPE_NAMES = MappingProxyType(
+TYPE_NAMES: MappingProxyType[int, str] = MappingProxyType(
     {
         ElementType.UNSPECIFIED: "Unspecified",
         ElementType.DEVICE_SLOT: "Device Slot",
@@ -159,10 +159,7 @@ class Reading:
 
 def type_name(kind: int) -> str | None:
     """Return the name of an element type, or `None` when the type is unknown."""
-    try:
-        return TYPE_NAMES[ElementType(kind)]
-    except ValueError:
-        return None
+    return TYPE_NAMES.get(kind)
 
 
 def status_text(status: int) -> str:

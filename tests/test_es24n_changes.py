@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from tests.fake_shelf import FIRST, PASSWORD, SECOND, USER, Iom, Network, read_documents
-from tests.support import JBOF_CAPTURES
+from tests.support import ES24N_CAPTURES
 from truenas_pyenclosure.errors import BadAnswerError, LoginError, NoAnswerError, RequestRefusedError
 from truenas_pyenclosure.jbof import Port, Shelf, Workaround, open_jbof
 from truenas_pyenclosure.jbof.es24n.documents import DOCUMENTS, MANAGERS, port_path
@@ -35,7 +35,7 @@ def shelf(iom: Iom) -> Shelf:
     return shelf
 
 
-@pytest.mark.parametrize("path", JBOF_CAPTURES, ids=lambda path: path.stem)
+@pytest.mark.parametrize("path", ES24N_CAPTURES, ids=lambda path: path.stem)
 def test_the_ports_of_a_shelf(path: Path, network: Network) -> None:
     documents = read_documents(path.stem)
     network.add(FIRST, documents)

@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from tests.support import JBOF_CAPTURES
+from tests.support import load_capture
 from truenas_pyenclosure import redfish
 from truenas_pyenclosure.jbof.es24n.documents import CHASSIS, DOCUMENTS, ROOT
 
@@ -40,8 +40,7 @@ SILENCE = 5
 
 def read_documents(name: str = "es24n_ch") -> dict[str, Any]:
     """Return the documents of the shelf in a capture."""
-    (path,) = (path for path in JBOF_CAPTURES if path.stem == name)
-    (documents,) = json.loads(path.read_text())["jbofs"].values()
+    (documents,) = load_capture(f"jbof/{name}")["jbofs"].values()
     result: dict[str, Any] = documents
     return result
 

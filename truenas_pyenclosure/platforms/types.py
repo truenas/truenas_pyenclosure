@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from enum import Enum, StrEnum, auto
+from enum import StrEnum
 from types import MappingProxyType
 
 from truenas_pyenclosure.ses.device import Element
@@ -14,7 +14,6 @@ __all__ = (
     "Controller",
     "Jbod",
     "NvmeBays",
-    "Order",
     "PciSlotBays",
     "Quirk",
     "RegisterLights",
@@ -34,16 +33,6 @@ class Side(StrEnum):
     INTERNAL = "internal"
 
 
-class Order(Enum):
-    """How to find out which one of several SES devices with the same name comes first."""
-
-    IDENTIFIER = auto()
-    """The device with the lowest identifier is first."""
-
-    HBA = auto()
-    """The HBAs in `SesBays.hbas` say which device is first. On one HBA, the lowest identifier is first."""
-
-
 def in_order(bays: range, *, first_slot: int) -> Mapping[int, int]:
     """Return the slot of each bay when the bays and the slots count in the same direction."""
     return MappingProxyType({bay: slot for slot, bay in enumerate(bays, first_slot)})
@@ -57,14 +46,15 @@ class SesBays:
     at the end of a name stands for any text. `identifier` is only for devices that have one name and a fixed
     identifier.
 
-    `devices` is how many SES devices with such a name the system has. When there are more than one, `order` says how
+    `devices` is how many SES devices with such a name the system has. When there are more than one, `position` says how
     these bays find their device:
 
-    - With an order, the bays are on the device at `position`, and the first device is 0.
-    - Without an order, each device reports only its own slots, so a bay is on the device that reports its slot.
+    - With a position, the bays are on the device at that position. The device with the lowest identifier is at 0.
+    - Without a position, each device reports only its own slots, so a bay is on the device that reports its slot.
 
-    `hbas` is for `Order.HBA`. It has the PCI addresses of the HBAs of the first and the second device. With any other
-    two HBAs, the device that the kernel lists last is first.
+    `hbas` is for devices with a position that can be on two HBAs. It has the PCI addresses of the HBAs of the first and
+    the second device. With any other two HBAs, the device that the kernel lists last is first. On one HBA, the device
+    with the lowest identifier is first.
 
     When the system does not have this number of devices, nothing says which slot is which bay. The slots are then in
     the result without a bay. When `allow_missing` is true, a device that is alone has the bays at position 0, which can
@@ -77,9 +67,8 @@ class SesBays:
     can_identify: bool = True
     identifier: str | None = None
     devices: int = 1
-    order: Order | None = None
+    position: int | None = None
     hbas: tuple[str, str] | None = None
-    position: int = 0
     allow_missing: bool = False
 
 
