@@ -25,6 +25,7 @@ __all__ = (
     "R20_REAR",
     "R30",
     "R40",
+    "R40_HBAS",
     "R50",
     "R50B",
     "R50BM",
@@ -134,10 +135,12 @@ R30 = Controller(
 )
 
 # Both expanders have the same firmware, so nothing in them says which one has bays 1 to 24. The first systems have both
-# expanders on one HBA, and there the expander with the lower identifier has bays 1 to 24. Later systems have an HBA for
-# each expander. The HBA at 0000:19:00.0 has bays 1 to 24, and the HBA at 0000:68:00.0 has bays 25 to 48.
+# expanders on one HBA, and there we can only guess that the one with the lower identifier has bays 1 to 24. Later
+# systems have an HBA for each expander. The platform team confirmed which bays the two HBAs in R40_HBAS have. With any
+# other two HBAs this is a guess too, and docs/platforms.md explains it.
 #
 # enclosure2.query shows the only expander as bays 1 to 24 when the other one is missing, and API users depend on it.
+R40_HBAS = ("0000:19:00.0", "0000:68:00.0")
 R40 = Controller(
     models=("R40",),
     bays=(
@@ -145,6 +148,7 @@ R40 = Controller(
             names=EXPANDERS,
             devices=2,
             order=Order.HBA,
+            hbas=R40_HBAS,
             allow_missing=True,
             position=0,
             side=Side.FRONT,
@@ -154,6 +158,7 @@ R40 = Controller(
             names=EXPANDERS,
             devices=2,
             order=Order.HBA,
+            hbas=R40_HBAS,
             allow_missing=True,
             position=1,
             side=Side.FRONT,

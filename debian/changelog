@@ -1,3 +1,12 @@
+truenas-pyenclosure (0.6.1-0~truenas+1) unstable; urgency=medium
+
+  * Show the same status and text as middleware in bays 4 and 8 of the
+    V140 and the V160.
+  * Choose the expander with bays 1 to 24 of an R40 in the same way as
+    middleware.
+
+ -- caleb <yocalebo@gmail.com>  Tue, 22 Dec 2026 00:00:00 +0000
+
 truenas-pyenclosure (0.6.0-0~truenas+1) unstable; urgency=medium
 
   * Add the F-series, the X-series, the V260, the V280, and the rest of

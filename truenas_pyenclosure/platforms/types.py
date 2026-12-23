@@ -39,7 +39,7 @@ class Order(Enum):
     """The device with the lowest identifier is first."""
 
     HBA = auto()
-    """The device on the HBA with the lowest PCI address is first. On one HBA, the lowest identifier is first."""
+    """The HBAs in `SesBays.hbas` say which device is first. On one HBA, the lowest identifier is first."""
 
 
 def in_order(bays: range, *, first_slot: int) -> Mapping[int, int]:
@@ -61,6 +61,9 @@ class SesBays:
     - With an order, the bays are on the device at `position`, and the first device is 0.
     - Without an order, each device reports only its own slots, so a bay is on the device that reports its slot.
 
+    `hbas` is for `Order.HBA`. It has the PCI addresses of the HBAs of the first and the second device. With any other
+    two HBAs, the device that the kernel lists last is first.
+
     When the system does not have this number of devices, nothing says which slot is which bay. The slots are then in
     the result without a bay. When `allow_missing` is true, a device that is alone has the bays at position 0, which can
     be wrong.
@@ -73,6 +76,7 @@ class SesBays:
     identifier: str | None = None
     devices: int = 1
     order: Order | None = None
+    hbas: tuple[str, str] | None = None
     position: int = 0
     allow_missing: bool = False
 
@@ -132,19 +136,23 @@ class SwitchPortBays(NvmeBays):
 class Quirk:
     """Something about a platform that its entry cannot say, and what to do about it.
 
-    Most quirks are for hardware or firmware that reports something wrong. The other ones keep an answer of
-    `enclosure2.query` that does not agree with the rest of the entry.
+    Most quirks are for hardware or firmware that reports something wrong. The other ones are for a layout from the
+    platform team that one slot number for each bay cannot describe.
 
-    `reason` says what is wrong and on which platform and firmware it was seen.
+    `reason` says why the platform needs the quirk.
 
     `change_snapshot` returns the snapshot that the platform needs. Only the platforms that list the quirk get the
     changed snapshot. `is_false_alarm` says that the bad status of an element means nothing.
+
+    `status_slots` is for a bay that shows the status and the text of a different slot of the same SES device. It has
+    the number of that slot by the number of the bay. The drive and the light still come from the slot of the bay.
     """
 
     name: str
     reason: str
     change_snapshot: Callable[[Snapshot], Snapshot] | None = None
     is_false_alarm: Callable[[Element], bool] | None = None
+    status_slots: Mapping[int, int] | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

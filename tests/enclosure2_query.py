@@ -27,7 +27,7 @@ def bay_row(bay: Bay, model: str, pci_slots: list[int]) -> dict[str, Any]:
     else:
         device, element = bay.ses_slot.device, bay.ses_slot.element
         assert element.slot is not None
-        slot, descriptor = element.slot, element.descriptor
+        slot, descriptor = element.slot, bay.ses_slot.status_element.descriptor
         origin = {
             "enclosure_id": device.ses.identifier,
             "enclosure_sg": f"/dev/{device.sg}",

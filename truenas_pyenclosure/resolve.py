@@ -181,7 +181,7 @@ def resolve_jbods(jbod: Jbod, snapshot: Snapshot, problems: list[str]) -> list[E
             jbod,
             Part(
                 device=device,
-                slots={bay.number: bay for bay in ses_bays(jbod.bays, (device,), jbod.model, problems)},
+                slots={bay.number: bay for bay in ses_bays(jbod.bays, (device,), jbod.model, problems, jbod.quirks)},
             ),
         )
         for device in with_quirks(snapshot, jbod.quirks).devices

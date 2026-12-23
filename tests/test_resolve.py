@@ -148,18 +148,6 @@ def test_the_lower_identifier_is_first_on_one_hba() -> None:
     assert r40.identifier == r40.device.ses.identifier
 
 
-def test_the_first_hba_is_first_when_each_expander_has_its_own() -> None:
-    snapshot = change(
-        load_snapshot("r40"),
-        "0:0:9:0",
-        lambda device: replace(device, path="devices/pci0000:64/0000:64:02.0/0000:68:00.0/host13/target13:0:3"),
-    )
-    (r40,) = resolve(snapshot).enclosures
-    addresses = device_of_bays(r40)
-    assert {addresses[bay] for bay in range(1, 25)} == {"0:0:31:0"}
-    assert {addresses[bay] for bay in range(25, 49)} == {"0:0:9:0"}
-
-
 @pytest.mark.parametrize(("missing", "left"), [("0:0:9:0", "0:0:31:0"), ("0:0:31:0", "0:0:9:0")])
 def test_the_only_expander_of_an_r40_has_the_first_bays(missing: str, left: str) -> None:
     system = resolve(without(load_snapshot("r40"), missing))

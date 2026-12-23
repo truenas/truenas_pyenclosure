@@ -4,17 +4,16 @@ from dataclasses import replace
 from types import MappingProxyType
 
 from truenas_pyenclosure.constants import ElementType
-from truenas_pyenclosure.platforms.ahci import SECOND_AHCI
 from truenas_pyenclosure.platforms.types import Quirk
 from truenas_pyenclosure.ses.device import Element
-from truenas_pyenclosure.snapshot.types import EnclosureDevice, Snapshot
+from truenas_pyenclosure.snapshot.types import Snapshot
 
 __all__ = (
+    "BAYS_4_AND_8_SWAP_STATUS",
     "BAY_7_HAS_STATUS_OF_SLOT_3",
     "NO_CURRENT_IS_CRITICAL",
     "OLD_R60_SLOT_NUMBERS",
     "add_50_to_r60_slots",
-    "copy_status_of_slot_3_to_slot_5",
     "is_iom_without_current",
 )
 
@@ -62,23 +61,21 @@ NO_CURRENT_IS_CRITICAL = Quirk(
 )
 
 
-def copy_status_of_slot_3_to_slot_5(snapshot: Snapshot) -> Snapshot:
-    def change(device: EnclosureDevice) -> EnclosureDevice:
-        slots = {element.slot: element for element in device.ses.elements if element.slot is not None}
-        if device.ses.identifier != SECOND_AHCI or not {3, 5} <= slots.keys():
-            return device
-        copy = replace(slots[5], status=slots[3].status, descriptor=slots[3].descriptor)
-        elements = tuple(copy if element is slots[5] else element for element in device.ses.elements)
-        return replace(device, ses=replace(device.ses, elements=elements))
-
-    return replace(snapshot, devices=tuple(change(device) for device in snapshot.devices))
-
-
 BAY_7_HAS_STATUS_OF_SLOT_3 = Quirk(
     name="bay-7-has-status-of-slot-3",
     reason=(
-        "enclosure2.query shows the drive of slot 5 in bay 7 of a MINI-3.0-X, and it shows the status and the text of "
-        "slot 3 there. API users get this answer today, so it must not change without a test on the hardware."
+        "The platform team gave us this layout for the MINI-3.0-X. Bay 7 has its drive on slot 5 and its status and "
+        "text on slot 3. Do not change this unless the platform team says so."
     ),
-    change_snapshot=copy_status_of_slot_3_to_slot_5,
+    status_slots=MappingProxyType({7: 3}),
+)
+
+BAYS_4_AND_8_SWAP_STATUS = Quirk(
+    name="bays-4-and-8-swap-status",
+    reason=(
+        "The platform team gave us this layout for the V140 and the V160. Bay 4 has its drive and light on slot 7 and "
+        "its status and text on slot 6. Bay 8 has its drive and light on slot 6 and its status and text on slot 7. "
+        "See NAS-138747. Do not change this unless the platform team says so."
+    ),
+    status_slots=MappingProxyType({4: 6, 8: 7}),
 )
